@@ -21,7 +21,7 @@ import { db } from './firebase';
 // menu/{id}.branch    slug đối tác được cấp món này (admin gán)
 // orders/{id}.branches  [slug]                     đối tác có món trong đơn (ghi lúc đặt đơn, để đối tác chỉ thấy đơn của mình)
 // orders/{id}.items[].branch  slug đối tác đã bị xoá: dòng món đó không tính vào doanh thu quán
-// transactions/{id}.fromBranch  khoản chuyển từ sổ thu chi của đối tác đã xoá (kèm excludeRevenue)
+// transactions/{id}.fromBranch  khoản chuyển từ sổ thu chi của đối tác đã xoá (kèm excludeRevenue); không tính vào Ví, thu chi của quán
 
 const nowIso = () => new Date().toISOString();
 

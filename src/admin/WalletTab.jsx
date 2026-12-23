@@ -4,6 +4,7 @@ import { CustomerPicker } from './Customers.jsx';
 import { tgToCustomer, tgDebt, tgChatMap, APP_URL } from '../telegram';
 import { Icon, Sym, Page, Btn, Seg, Chip, Empty, fmt, hm, timeOf, isLive, orderCode, useUI, errText, useKept, useDraft, useMore, OlderBtn } from './ui.jsx';
 import { summary } from './HistoryTab.jsx';
+import { shopAmount } from './ledger.js';
 const Summary = lazy(() => import('./Summary.jsx'));
 
 // Icon Tổng kết lấy từ Figma (biểu đồ cột có mũi tên đi lên)
@@ -112,7 +113,7 @@ const extraIncome = (t) => t.type === 'income' && !t.customerPhone && !t.exclude
 const qtyText = (n) => String(n).padStart(2, '0');
 
 // Tab Thống kê: số đơn, doanh thu, chi tiêu, đơn chưa thanh toán, thu chi
-export default function WalletTab({ orders, txs, users, unread, onBell, focus, onOpenOrder, need = () => {}, ordersFrom = '' }) {
+export default function WalletTab({ orders, txs, users, unread, onBell, focus, onOpenOrder, need = () => {}, ordersFrom = '', active, menuReady, ledgerReady }) {
   const [kind, setKind] = useState('day');
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useKept('w-page', null, (p) => (typeof p === 'string' || (p && (p.unpaid || p.add || p.edit)) ? p : null), 'w-'); // unpaid | { add }
@@ -163,19 +164,21 @@ export default function WalletTab({ orders, txs, users, unread, onBell, focus, o
   // Đơn đã thanh toán mà chưa có khoản thu trong lịch sử (do lỗi ghi trước đó): ghi bù khoản thu, mỗi đơn một lần
   const healed = useRef(new Set());
   useEffect(() => {
-    if (!orders.length || !txs.length) return;
+    if (!menuReady || !orders.length || !txs.length) return; // chưa có menu thì chưa tách được món đối tác: không ghi bù
     const withTx = new Set(txs.filter((t) => t.orderId).map((t) => t.orderId));
     orders.forEach((o) => {
       // đơn đối tác đặt hộ (byBranch): đối tác cầm tiền, không ghi vào sổ thu chi của quán
-      if (o.byBranch || !o.paid || !isLive(o) || o.payMethod === 'wallet' || !o.paidAt || !o.customerPhone || !(o.totalAmount > 0)) return;
+      if (o.byBranch || !o.paid || !isLive(o) || o.payMethod === 'wallet' || !o.paidAt || !o.customerPhone || !(shopAmount(o) > 0)) return;
       if (withTx.has(o.id) || healed.current.has(o.id)) return;
       const at = new Date(o.paidAt).getTime();
       // khoản thu gộp kiểu cũ (không gắn đơn) ghi cùng lúc với lúc thu tiền thì đã tính rồi
       if (txs.some((t) => t.type === 'income' && !t.orderId && t.customerPhone === o.customerPhone && Math.abs(new Date(t.createdAt).getTime() - at) < 120000)) return;
       healed.current.add(o.id);
-      recordPaidOrder(o, orderCode(o)).catch(() => healed.current.delete(o.id));
+      recordPaidOrder({ ...o, totalAmount: shopAmount(o) }, orderCode(o)).catch(() => healed.current.delete(o.id));
     });
-  }, [orders, txs]);
+  }, [orders, txs, menuReady]);
+  // Ví cộng mọi khoản từ trước tới nay, cần đủ đơn để biết khoản thu nào của đối tác: mở tab Ví thì tải hết đơn
+  useEffect(() => { if (active) need(''); }, [active, need]);
   useEffect(() => {
     if (waitExp && covers(ordersFrom, exportFrom(waitExp))) { const k = waitExp; setWaitExp(null); doExport(k); }
   }, [waitExp, ordersFrom, orders]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -189,7 +192,7 @@ export default function WalletTab({ orders, txs, users, unread, onBell, focus, o
     const r = range(kind, new Date());
     const live = orders.filter((o) => isLive(o) && within(o, r));
     // doanh thu tính theo ngày đặt, gồm cả đơn khách chưa thanh toán
-    const paid = live.reduce((n, o) => n + ((typeof o.revenueAmount === 'number' ? o.revenueAmount : o.totalAmount) || 0), 0);
+    const paid = live.reduce((n, o) => n + shopAmount(o), 0);
     const inc = txs.filter((t) => extraIncome(t) && within(t, r)).reduce((n, t) => n + (t.amount || 0), 0);
     // Chi phí, lợi nhuận và số cốc theo bộ lọc Ngày/Tháng/Năm; Ví tính tất cả thời gian
     const exp = txs.filter((t) => t.type === 'expense' && !t.excludeRevenue && within(t, r)).reduce((n, t) => n + (t.amount || 0), 0);
@@ -271,7 +274,9 @@ export default function WalletTab({ orders, txs, users, unread, onBell, focus, o
           <div className="a-between" style={{ alignItems: 'flex-start' }}>
             <span>
               <span className="a-s" style={{ display: 'block' }}>Ví tiền</span>
-              <b className={`w-rev ${stats.wallet < 0 ? 'r' : ''}`}>{stats.wallet < 0 ? '−' : ''}{fmt(Math.abs(stats.wallet))}</b>
+              {ledgerReady
+                ? <b className={`w-rev ${stats.wallet < 0 ? 'r' : ''}`}>{stats.wallet < 0 ? '−' : ''}{fmt(Math.abs(stats.wallet))}</b>
+                : <b className="w-rev" aria-label="Đang tính">…</b>}
             </span>
             <label className="w-sel">
               <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Khoảng thời gian">

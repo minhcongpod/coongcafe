@@ -11,6 +11,7 @@ import SettingsTab from './SettingsTab.jsx';
 import Login from './Login.jsx';
 import BranchWallet from './BranchWallet.jsx';
 import { RESERVED_SLUGS } from './Branches.jsx';
+import { scopeOrders, shopLedger } from './ledger.js';
 import { LOGO_PATH } from './logo.js';
 
 const FW = 390, FH = 700;
@@ -272,6 +273,7 @@ export function Shell({ adminPhone, onLogout, branch: branch0 }) {
   const reduce = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const backTo = useRef(null); // mở đơn từ trang Trạng thái thanh toán: back lại về đó
   const [menu, setMenu] = useState([]);
+  const [menuReady, setMenuReady] = useState(false); // menu đã tải xong: chưa có menu thì chưa biết món nào của đối tác
   const [orders, setOrders] = useState(null);
   const [users, setUsersRaw] = useState(null); // null: chưa tải
   const setUsers = setUsersRaw;
@@ -388,12 +390,12 @@ export function Shell({ adminPhone, onLogout, branch: branch0 }) {
     const fail = (e) => toast(errText(e));
     const subs = branch0 ? [
       // đối tác: chỉ đơn có món của đối tác, không có sổ thu chi của quán
-      watchMenu((m) => { got.current.menu = true; setCustomMenu(m); setMenu(m); }, fail),
+      watchMenu((m) => { got.current.menu = true; setCustomMenu(m); setMenu(m); setMenuReady(true); }, fail),
       watchUsers(setUsers, fail),
       watchShop((s) => { got.current.shop = true; setShop(s); }, fail),
       watchBranch(branch0.slug, (b) => b && setBranchLive(b), fail),
     ] : [
-      watchMenu((m) => { got.current.menu = true; setCustomMenu(m); setMenu(m); }, fail),
+      watchMenu((m) => { got.current.menu = true; setCustomMenu(m); setMenu(m); setMenuReady(true); }, fail),
       watchUsers(setUsers, fail),
       watchTransactions(setTxs, fail),
       watchShop((s) => { got.current.shop = true; setShop(s); }, fail),
@@ -444,35 +446,11 @@ export function Shell({ adminPhone, onLogout, branch: branch0 }) {
   // Tách đơn theo chủ: đối tác chỉ giữ phần món của mình; admin chỉ giữ phần món của quán
   // (đối tác: lọc theo món của mình; chủ quán: bỏ mọi món đối tác dù đơn có ghi trường branches hay chưa).
   // Số tiền của đơn cũng chỉ tính phần đó, nên Ví tiền / khoản thu của mỗi bên tách riêng.
-  const mineIds = useMemo(() => new Set(menu.filter((m) => (branch ? m.branch === branch.slug : !!m.branch)).map((m) => m.id)), [menu, branch]);
-  const mineNames = useMemo(() => new Set(menu.filter((m) => (branch ? m.branch === branch.slug : !!m.branch)).map((m) => m.name)), [menu, branch]);
-  const scoped = useMemo(() => {
-    if (orders === null) return orders;
-    const inSet = (x) => (x.menuId ? mineIds.has(x.menuId) : mineNames.has(x.name));
-    return orders.map((o) => {
-      // chủ quán: luôn tách theo món (không chỉ dựa vào o.branches) để đơn cũ / đơn ghi thiếu branches cũng không lọt món đối tác vào thu chi
-      const amt = (xs) => xs.reduce((n, x) => n + (x.price || 0) * (x.quantity || 1), 0);
-      const items = (o.items || []).filter((x) => (branch ? inSet(x) : !inSet(x)));
-      // món của đối tác đã xoá (items[].branch) về quán: vẫn hiện đơn nhưng không ghi nhận doanh thu
-      const dead = branch ? [] : items.filter((x) => x.branch);
-      if (items.length === (o.items || []).length && !dead.length) return o;
-      return { ...o, items, fullAmount: o.totalAmount, totalAmount: amt(items), ...(dead.length ? { revenueAmount: amt(items.filter((x) => !x.branch)) } : {}) };
-    }).filter((o) => o.items.length);
-  }, [orders, branch, mineIds, mineNames]);
-  // Khoản thu tự tạo của đơn (transactions.orderId) ghi theo cả đơn lúc thanh toán: chủ quán chỉ giữ phần món của quán
-  // (đơn chỉ có món đối tác thì bỏ khoản thu; đơn hỗn hợp thì chỉ tính phần món quán). Đơn chưa tải thì giữ nguyên.
-  const shopTxs = useMemo(() => {
-    if (branch || !orders || !scoped) return txs;
-    const raw = new Map(orders.map((o) => [o.id, o]));
-    const mine = new Map(scoped.map((o) => [o.id, o]));
-    return txs.flatMap((t) => {
-      if (!t.orderId || !raw.has(t.orderId)) return [t];
-      const o = mine.get(t.orderId);
-      if (!o) return [];
-      if (o.fullAmount == null || t.type !== 'income') return [t];
-      return [{ ...t, amount: typeof o.revenueAmount === 'number' ? o.revenueAmount : o.totalAmount }];
-    });
-  }, [txs, orders, scoped, branch]);
+  const slug = branch ? branch.slug : '';
+  const scoped = useMemo(() => (orders === null ? orders : scopeOrders(orders, menu, slug)), [orders, menu, slug]);
+  // Đã tải đủ mọi đơn và menu: lúc này mới biết hết khoản thu nào là của đối tác, số Ví mới đúng
+  const ledgerReady = menuReady && orders !== null && since === '' && loadedSince === '';
+  const shopTxs = useMemo(() => (branch ? txs : shopLedger(txs, orders, scoped, ledgerReady)), [txs, orders, scoped, branch, ledgerReady]);
   const named = useMemo(() => (scoped || []).map((o) => {
     if (!users) return o;
     const u = users[o.customerPhone];
@@ -489,7 +467,7 @@ export function Shell({ adminPhone, onLogout, branch: branch0 }) {
       {veil && <Splash out={ready} />}
       <div className="a-tab" ref={(e) => { panes.current.order = e; }} hidden={tab !== 'order' && leaving !== 'order'}><OrderTab {...data} dive={dive} onOpenOrder={(id) => { backTo.current = 'order'; setTrack({ id, n: Date.now() }); setTab('history'); }} onTrack={(id) => { setTrack({ id, n: Date.now() }); setTab('history'); }} /></div>
       <div className="a-tab" ref={(e) => { panes.current.history = e; }} hidden={tab !== 'history' && leaving !== 'history'}><HistoryTab {...data} track={track} onClose={() => { const t = backTo.current; backTo.current = null; if (t) { setTab(t); return true; } return false; }} onGoOrder={() => setTab('order')} /></div>
-      <div className="a-tab" ref={(e) => { panes.current.wallet = e; }} hidden={tab !== 'wallet' && leaving !== 'wallet'}>{branch ? <BranchWallet {...data} branch={branch} active={tab === 'wallet'} onOpenOrder={(id) => { backTo.current = 'wallet'; setTrack({ id, n: Date.now() }); setTab('history'); }} /> : <WalletTab {...data} focus={payFocus} onOpenOrder={(id) => { backTo.current = 'wallet'; setTrack({ id, n: Date.now() }); setTab('history'); }} />}</div>
+      <div className="a-tab" ref={(e) => { panes.current.wallet = e; }} hidden={tab !== 'wallet' && leaving !== 'wallet'}>{branch ? <BranchWallet {...data} branch={branch} active={tab === 'wallet'} onOpenOrder={(id) => { backTo.current = 'wallet'; setTrack({ id, n: Date.now() }); setTab('history'); }} /> : <WalletTab {...data} active={tab === 'wallet'} menuReady={menuReady} ledgerReady={ledgerReady} focus={payFocus} onOpenOrder={(id) => { backTo.current = 'wallet'; setTrack({ id, n: Date.now() }); setTab('history'); }} />}</div>
       <div className="a-tab" ref={(e) => { panes.current.settings = e; }} hidden={tab !== 'settings' && leaving !== 'settings'}><SettingsTab {...data} adminPhone={adminPhone} onLogout={onLogout} onTrack={(id) => { backTo.current = 'settings'; setTrack({ id, n: Date.now() }); setTab('history'); }} /></div>
       {notif && (
         <div className="a-tab a-over">
