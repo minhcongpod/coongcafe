@@ -256,9 +256,19 @@ await t('chủ chi nhánh không xoá đơn ví chưa hoàn', assertFails(delete
 await t('chủ chi nhánh xoá đơn chỉ có món chi nhánh', assertSucceeds(deleteDoc(doc(brDb, 'orders/oBrPaidOnly'))));
 await t('chủ chi nhánh không xoá đơn có món của quán', assertFails(deleteDoc(doc(brDb, 'orders/oMixed'))));
 await t('chủ chi nhánh không sửa đơn của quán', assertFails(updateDoc(doc(brDb, 'orders/oShop'), { status: 'brewing' })));
-await t('chủ chi nhánh đặt hộ khách (ghi nợ)', assertSucceeds(addDoc(collection(brDb, 'orders'), { customerPhone: A, totalAmount: 25000, status: 'completed', paid: false, payMethod: 'debt', byBranch: 'camcha', branches: ['camcha'], items: [] })));
-await t('chủ chi nhánh không đặt hộ bằng ví', assertFails(addDoc(collection(brDb, 'orders'), { customerPhone: A, totalAmount: 25000, status: 'completed', paid: true, payMethod: 'wallet', byBranch: 'camcha', items: [] })));
-await t('chủ chi nhánh không đặt hộ mạo danh chi nhánh khác', assertFails(addDoc(collection(brDb, 'orders'), { customerPhone: A, totalAmount: 25000, status: 'completed', paid: false, payMethod: 'debt', byBranch: 'tra', items: [] })));
+const brOrder = (extra) => addDoc(collection(brDb, 'orders'), { customerPhone: A, totalAmount: 25000, status: 'completed', paid: true, paymentStatus: 'confirmed', payMethod: 'cash', byBranch: 'camcha', items: [], ...extra });
+const own = { branches: ['camcha'], hasShop: false };
+await t('chủ chi nhánh đặt món của mình, đã thu tiền', assertSucceeds(brOrder(own)));
+await t('chủ chi nhánh đặt món của quán, chờ quán xác nhận tiền', assertSucceeds(brOrder({ paid: false, paymentStatus: 'awaiting' })));
+await t('chủ chi nhánh không đặt món của mình ghi nợ', assertFails(brOrder({ ...own, paid: false, paymentStatus: null, payMethod: 'debt' })));
+await t('chủ chi nhánh không đặt món của quán ghi nợ', assertFails(brOrder({ paid: false, paymentStatus: null, payMethod: 'debt' })));
+await t('chủ chi nhánh không ghi nợ kèm cờ chờ xác nhận', assertFails(brOrder({ paid: false, paymentStatus: 'awaiting', payMethod: 'debt' })));
+await t('chủ chi nhánh không để đơn tiền mặt chưa trả (ghi nợ trá hình)', assertFails(brOrder({ ...own, paid: false, paymentStatus: null })));
+await t('chủ chi nhánh không tự ghi món của quán đã thanh toán', assertFails(brOrder({})));
+await t('admin vẫn đặt hộ khách ghi nợ', assertSucceeds(addDoc(collection(adminDb, 'orders'), { customerPhone: A, totalAmount: 15000, status: 'completed', paid: false, payMethod: 'debt', byShop: true, items: [] })));
+await t('khách vẫn đặt món của quán ghi nợ', assertSucceeds(addDoc(collection(aDb, 'orders'), { customerPhone: A, totalAmount: 15000, status: 'pending', paid: false, payMethod: 'debt', items: [] })));
+await t('chủ chi nhánh không đặt hộ bằng ví', assertFails(brOrder({ ...own, payMethod: 'wallet' })));
+await t('chủ chi nhánh không đặt hộ mạo danh chi nhánh khác', assertFails(brOrder({ ...own, byBranch: 'tra' })));
 await t('admin vẫn đọc mọi đơn', assertSucceeds(getDocs(collection(adminDb, 'orders'))));
 
 // sổ thu chi riêng

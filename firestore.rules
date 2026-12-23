@@ -248,10 +248,13 @@ service cloud.firestore {
       allow read: if isAdmin() || (hasDevice() && resource.data.customerPhone == myPhone()) || isBranchOrder(resource.data);
       // Chủ quán đặt đơn hộ khách (gán số điện thoại của khách), có thể đã thanh toán ngay
       allow create: if (isAdmin() && request.resource.data.totalAmount is number && request.resource.data.customerPhone is string)
-        // Chủ chi nhánh đặt hộ khách (ghi nợ hoặc tiền mặt, không dùng ví)
+        // Chủ chi nhánh đặt hộ khách: chỉ chuyển khoản / tiền mặt, không ghi nợ, không dùng ví.
+        // Đơn chỉ có món chi nhánh thì đã thu tiền; đơn có món của quán phải chờ quán xác nhận đã nhận tiền
         || (isBranch() && validNo()
           && request.resource.data.totalAmount is number && request.resource.data.customerPhone is string
-          && request.resource.data.payMethod in ['debt', 'cash']
+          && request.resource.data.payMethod == 'cash'
+          && ((request.resource.data.paid == true && request.resource.data.get('hasShop', true) == false)
+            || (request.resource.data.paid == false && request.resource.data.get('paymentStatus', '') == 'awaiting'))
           && request.resource.data.byBranch == myBranch())
         || (validNo() && hasDevice()
           && request.resource.data.customerPhone == myPhone()

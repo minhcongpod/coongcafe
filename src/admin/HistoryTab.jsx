@@ -364,12 +364,13 @@ function OrderDetail({ o, onBack, users, branch }) {
       </div>
       <div className="a-card" data-s>
         <div className="a-kv"><span>Khách hàng</span><b>{o.customerName}</b></div>
+        {!branch && o.byBranch && <div className="a-kv"><span>Đối tác đặt hộ</span><b>{o.byBranchName || o.byBranch}</b></div>}
       </div>
       <div className="a-card a-kv16" data-s style={{ gap: 0 }}>
         <div className="a-kv"><span>Phương thức</span><b>{payLabel(o)}</b></div>
         <div className="a-kv">
           <span>Thanh toán</span>
-          <b className={paid ? 'g' : 'y'}>{paid ? 'Đã thanh toán' : pay === 'awaiting' ? 'Khách báo đã trả' : 'Chưa thanh toán'}</b>
+          <b className={paid ? 'g' : 'y'}>{paid ? 'Đã thanh toán' : pay === 'awaiting' ? (o.byBranch ? 'Chờ đối tác chuyển tiền' : 'Khách báo đã trả') : 'Chưa thanh toán'}</b>
         </div>
         {branch && cancelled && pay === 'awaiting' && (
           <>

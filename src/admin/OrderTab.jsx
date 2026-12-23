@@ -36,7 +36,7 @@ const SHORT = { den: 'Đen', nau: 'Nâu', bac: 'Bạc', cacao: 'Cacao', camcha: 
 const shortOf = (name) => SHORT[kindOf(name)] || name;
 
 
-// branch: đối tác đặt hộ khách (ghi nợ hoặc tiền mặt, không dùng ví, không ghi sổ quán)
+// branch: đối tác đặt hộ khách (chỉ chuyển khoản / tiền mặt; không ghi nợ, không dùng ví, không ghi sổ quán)
 export default function OrderTab({ menu, users, orders, onTrack, onOpenOrder, onPay, dive, shop = {}, branch }) {
   // quán bật Hết hàng hoặc đang ngoài giờ mở cửa: 3 món hiện Hết hàng, không mở được món
   const [, tick] = useState(0);
@@ -92,7 +92,9 @@ export default function OrderTab({ menu, users, orders, onTrack, onOpenOrder, on
   const branchName = (slug) => (brs.find((b) => b.slug === slug) || {}).name;
   const ownerOf = (l) => (menu.find((m) => m.id === l.menuId) || {}).branch || '';
   // món của đối tác không ghi nợ được (như app khách): ẩn Ghi nợ, đang chọn Ghi nợ thì chuyển sang Chuyển khoản / Tiền mặt
-  const noDebt = lines.some((l) => ownerOf(l));
+  // đối tác tự đặt: không ghi nợ món nào, kể cả món của quán
+  const noDebt = !!branch || lines.some((l) => ownerOf(l));
+  const owesShop = !!branch && lines.some((l) => !ownerOf(l)); // đối tác đặt món của quán: quán phải xác nhận đã nhận tiền
   useEffect(() => { if (noDebt && pay === 'debt') setPay('cash'); }, [noDebt, pay]);
   const place = async () => {
     if (!customer) return toast('Chọn khách');
@@ -102,11 +104,12 @@ export default function OrderTab({ menu, users, orders, onTrack, onOpenOrder, on
     lines.forEach((l) => { const k = ownerOf(l); const g = groups.find((x) => x.owner === k); if (g) g.lines.push(l); else groups.push({ owner: k, lines: [l] }); });
     // ví khách là của quán: món đối tác không trả bằng ví
     if (pay === 'wallet' && groups.some((g) => g.owner)) return toast('Món của đối tác không trả bằng ví được');
-    if (pay === 'debt' && groups.some((g) => g.owner)) return toast('Món của đối tác không ghi nợ được');
+    if (pay === 'debt' && noDebt) return toast(branch ? 'Đối tác không đặt ghi nợ được' : 'Món của đối tác không ghi nợ được');
     setBusy(true);
     const mk = (g) => {
-      // đối tác đặt món của quán: phần đó ghi nợ để quán tự thu
-      const p = branch && !g.owner ? 'debt' : pay;
+      // đối tác đặt món của quán: đối tác thu tiền rồi chuyển cho quán, đơn nằm ở Chờ xác nhận tới khi quán xác nhận đã nhận tiền
+      const wait = !!branch && !g.owner;
+      const paid = pay !== 'debt' && !wait;
       const sum = g.lines.reduce((n, l) => n + unitOf(l) * l.qty, 0);
       const order = {
         customerPhone: customer.phone,
@@ -122,11 +125,12 @@ export default function OrderTab({ menu, users, orders, onTrack, onOpenOrder, on
         note: note.trim(),
         totalAmount: sum,
         status: 'completed',
-        paid: p !== 'debt',
-        payMethod: p,
-        ...(branch ? { byBranch: branch.slug } : { byShop: true }), // chủ quán đặt hộ khách: đơn chưa thanh toán không trừ Ví của quán
+        paid,
+        payMethod: pay,
+        ...(wait ? { paymentStatus: 'awaiting' } : {}),
+        ...(branch ? { byBranch: branch.slug, byBranchName: branch.name || branch.slug } : { byShop: true }), // chủ quán đặt hộ khách: đơn chưa thanh toán không trừ Ví của quán
       };
-      if (p !== 'debt') { order.paymentStatus = 'confirmed'; order.paidAt = new Date().toISOString(); }
+      if (paid) { order.paymentStatus = 'confirmed'; order.paidAt = new Date().toISOString(); }
       return order;
     };
     try {
@@ -143,7 +147,7 @@ export default function OrderTab({ menu, users, orders, onTrack, onOpenOrder, on
       if (moved.length) toast(`Đã tách đơn: ${moved.join(', ')}`, true);
       // đơn duy nhất là của đối tác (chủ quán đặt món đối tác): báo đơn đã chuyển cho đối tác
       if (!branch && made.length === 1 && made[0].owner) toast(`Đơn đã chuyển cho ${branchName(made[0].owner) || 'đối tác'} xử lý`, true);
-      setPage({ done: { id: mine.id, no: mine.no, drinks: drinkText, customer: customer.name, method: PAY_NAME[pay], total } });
+      setPage({ done: { id: mine.id, no: mine.no, drinks: drinkText, customer: customer.name, method: PAY_NAME[pay], total, owesShop } });
       setLines([]); setPay('debt'); setNote(''); setCustomer(null); setSheet(-1);
     } catch (e) { toast(e && e.code === 'wallet/insufficient' ? 'Không đủ tiền trong ví' : errText(e)); }
     setBusy(false);
@@ -207,6 +211,7 @@ export default function OrderTab({ menu, users, orders, onTrack, onOpenOrder, on
             </button>
           ))}
         </div>
+        {owesShop && <p className="a-s">Món của Coong: bạn thu tiền khách rồi chuyển cho Coong. Đơn chờ Coong xác nhận đã nhận tiền.</p>}
         <label className="a-card w-notecard">
           <textarea
             className="w-note" rows={2} value={note} maxLength={300} placeholder="Ghi chú" aria-label="Ghi chú"
@@ -366,7 +371,8 @@ const agoText = (d) => {
 export const claimGroups = (orders) => {
   const m = {};
   orders.filter((o) => o.paymentStatus === 'awaiting' && !o.paid && o.status !== 'cancelled').forEach((o) => {
-    const g = (m[o.customerPhone] = m[o.customerPhone] || { phone: o.customerPhone, name: o.customerName, n: 0, total: 0, at: null });
+    const g = (m[o.customerPhone] = m[o.customerPhone] || { phone: o.customerPhone, name: o.customerName, n: 0, total: 0, at: null, by: o.byBranchName || '' });
+    if (g.by !== (o.byBranchName || '')) g.by = ''; // có cả đơn khách tự báo: giữ câu báo chung
     g.n += 1; g.total += o.totalAmount || 0;
     const d = timeOf(o); if (d && (!g.at || d > g.at)) g.at = d;
   });
@@ -381,7 +387,7 @@ export function Notifs({ orders, onBack, onOpen, onPay }) {
       {claims.map((g) => (
         <button key={`claim-${g.phone}`} className="o-nrow wait new" onClick={() => onPay && onPay(g.phone)}>
           <span className="ni"><Sym id="i-verified" size={20} /></span>
-          <div><b>Khách hàng báo đã thanh toán</b><small>{g.name} · {g.n} đơn · {fmt(g.total)}</small></div>
+          <div><b>{g.by ? `${g.by} đặt hộ, chờ nhận tiền` : 'Khách hàng báo đã thanh toán'}</b><small>{g.name} · {g.n} đơn · {fmt(g.total)}</small></div>
         </button>
       ))}
       {list.map((o) => {
@@ -427,6 +433,7 @@ function Done({ d, onTrack, onMore }) {
         <div className="a-kv"><span>Khách hàng</span><b>{d.customer}</b></div>
         <div className="a-kv"><span>Đồ uống</span><b>{d.drinks}</b></div>
         <div className="a-kv"><span>Phương thức</span><b>{d.method}</b></div>
+        {d.owesShop && <div className="a-kv"><span>Món của Coong</span><b className="y">Chờ xác nhận tiền</b></div>}
         <div className="a-kv tot"><span>Tổng</span><b>{fmt(d.total)}</b></div>
       </div>
       <div className="o-done-act" data-s>

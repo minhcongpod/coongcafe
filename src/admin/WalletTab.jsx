@@ -409,7 +409,7 @@ export function Unpaid({ orders, confirmed = [], onBack, only, focus, onOpen, br
               const d = timeOf(o);
               return (
                 <button key={o.id} className="w-drow" onClick={() => onOpen && onOpen(o.id)} aria-label="Xem chi tiết đơn">
-                  <span className="a-ell">{d ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} · ` : ''}{summary(o)}</span>
+                  <span className="a-ell">{d ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} · ` : ''}{summary(o)}{!branch && o.byBranchName ? ` · ${o.byBranchName} đặt` : ''}</span>
                   <b className="a-num">{fmt(o.totalAmount)}</b>
                   <Icon n="right" size={16} />
                 </button>
