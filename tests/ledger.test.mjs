@@ -1,7 +1,7 @@
 // Ví của quán không cộng đơn, khoản thu chi của đối tác. Chạy: npm run test:ledger
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scopeOrders, shopLedger, shopAmount } from '../src/admin/ledger.js';
+import { scopeOrders, shopLedger, shopAmount, walletOrders } from '../src/admin/ledger.js';
 
 const menu = [{ id: 'den', name: 'Đen' }, { id: 'cam', name: 'Camcha', branch: 'camcha' }];
 const den = { menuId: 'den', name: 'Đen', price: 20000, quantity: 1 };
@@ -44,6 +44,14 @@ test('đơn đối tác (hasShop false) không cộng dù menu chưa tải hoặ
     assert.equal(shopAmount(s), 0); // ghi bù bỏ qua đơn này
     assert.equal(wallet(run([o], [pay(o)], { m })), 0);
   }
+});
+
+test('đơn của đối tác đã xoá không vào ví: không tính cốc, công nợ', () => {
+  const free = [{ id: 'den', name: 'Đen' }, { id: 'cam', name: 'Camcha' }];
+  const dead = { ...cam, branch: 'camcha' };
+  const os = [order('q', [den]), order('d', [dead], { paid: false }), order('m', [den, dead]), order('h', [cam], { hasShop: false })];
+  const w = walletOrders(scopeOrders(os, free));
+  assert.deepEqual(w.map((o) => [o.id, o.items.length, o.totalAmount]), [['q', 1, 20000], ['m', 1, 20000]]);
 });
 
 test('đối tác vẫn thấy đủ phần của mình', () => {

@@ -11,7 +11,7 @@ import SettingsTab from './SettingsTab.jsx';
 import Login from './Login.jsx';
 import BranchWallet from './BranchWallet.jsx';
 import { RESERVED_SLUGS } from './Branches.jsx';
-import { scopeOrders, shopLedger } from './ledger.js';
+import { scopeOrders, shopLedger, walletOrders } from './ledger.js';
 import { LOGO_PATH } from './logo.js';
 
 const FW = 390, FH = 700;
@@ -457,6 +457,7 @@ export function Shell({ adminPhone, onLogout, branch: branch0 }) {
     if (!u) return { ...o, customerName: phoneText(o.customerPhone) || o.customerName };
     return u.name && u.name !== o.customerName ? { ...o, customerName: u.name } : o;
   }), [scoped, users]);
+  const shopOrders = useMemo(() => (branch ? named : walletOrders(named)), [named, branch]);
   const pending = branch ? 0 : named.filter((o) => o.status === 'pending').length;
   const claims = branch ? 0 : claimGroups(named).length;
   const data = { shop, menu, orders: named, users: users || {}, txs: shopTxs, loading: orders === null, unread: branch ? named.filter((o) => o.status === 'pending').length : pending + claims, onBell: () => setNotif(true), onPay: openClaim, branch,
@@ -467,7 +468,7 @@ export function Shell({ adminPhone, onLogout, branch: branch0 }) {
       {veil && <Splash out={ready} />}
       <div className="a-tab" ref={(e) => { panes.current.order = e; }} hidden={tab !== 'order' && leaving !== 'order'}><OrderTab {...data} dive={dive} onOpenOrder={(id) => { backTo.current = 'order'; setTrack({ id, n: Date.now() }); setTab('history'); }} onTrack={(id) => { setTrack({ id, n: Date.now() }); setTab('history'); }} /></div>
       <div className="a-tab" ref={(e) => { panes.current.history = e; }} hidden={tab !== 'history' && leaving !== 'history'}><HistoryTab {...data} track={track} onClose={() => { const t = backTo.current; backTo.current = null; if (t) { setTab(t); return true; } return false; }} onGoOrder={() => setTab('order')} /></div>
-      <div className="a-tab" ref={(e) => { panes.current.wallet = e; }} hidden={tab !== 'wallet' && leaving !== 'wallet'}>{branch ? <BranchWallet {...data} branch={branch} active={tab === 'wallet'} onOpenOrder={(id) => { backTo.current = 'wallet'; setTrack({ id, n: Date.now() }); setTab('history'); }} /> : <WalletTab {...data} active={tab === 'wallet'} menuReady={menuReady} ledgerReady={ledgerReady} focus={payFocus} onOpenOrder={(id) => { backTo.current = 'wallet'; setTrack({ id, n: Date.now() }); setTab('history'); }} />}</div>
+      <div className="a-tab" ref={(e) => { panes.current.wallet = e; }} hidden={tab !== 'wallet' && leaving !== 'wallet'}>{branch ? <BranchWallet {...data} branch={branch} active={tab === 'wallet'} onOpenOrder={(id) => { backTo.current = 'wallet'; setTrack({ id, n: Date.now() }); setTab('history'); }} /> : <WalletTab {...data} orders={shopOrders} active={tab === 'wallet'} menuReady={menuReady} ledgerReady={ledgerReady} focus={payFocus} onOpenOrder={(id) => { backTo.current = 'wallet'; setTrack({ id, n: Date.now() }); setTab('history'); }} />}</div>
       <div className="a-tab" ref={(e) => { panes.current.settings = e; }} hidden={tab !== 'settings' && leaving !== 'settings'}><SettingsTab {...data} adminPhone={adminPhone} onLogout={onLogout} onTrack={(id) => { backTo.current = 'settings'; setTrack({ id, n: Date.now() }); setTab('history'); }} /></div>
       {notif && (
         <div className="a-tab a-over">

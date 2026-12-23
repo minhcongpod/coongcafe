@@ -20,6 +20,13 @@ export const scopeOrders = (orders, menu, slug) => {
 // Tiền của đơn tính cho quán
 export const shopAmount = (o) => (typeof o.revenueAmount === 'number' ? o.revenueAmount : o.totalAmount) || 0;
 
+// Đơn dùng cho Ví của quán (số cốc, lợi nhuận, công nợ, lịch sử): bỏ hẳn phần của đối tác đã xoá, coi như đơn ma
+export const walletOrders = (scoped) => scoped.flatMap((o) => {
+  if (typeof o.revenueAmount !== 'number') return [o];
+  const items = o.hasShop === false ? [] : o.items.filter((x) => !x.branch);
+  return items.length ? [{ ...o, items, totalAmount: o.revenueAmount }] : [];
+});
+
 // Sổ thu chi của quán, đã bỏ phần của đối tác:
 // - khoản chuyển từ sổ của đối tác đã xoá (fromBranch): bỏ
 // - khoản thu tự tạo của đơn (orderId): chỉ giữ phần món của quán; đơn chỉ có món đối tác thì bỏ

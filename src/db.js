@@ -21,7 +21,7 @@ import { db } from './firebase';
 // menu/{id}.branch    slug đối tác được cấp món này (admin gán)
 // orders/{id}.branches  [slug]                     đối tác có món trong đơn (ghi lúc đặt đơn, để đối tác chỉ thấy đơn của mình)
 // orders/{id}.items[].branch  slug đối tác đã bị xoá: dòng món đó không tính vào doanh thu quán
-// transactions/{id}.fromBranch  khoản chuyển từ sổ thu chi của đối tác đã xoá (kèm excludeRevenue); không tính vào Ví, thu chi của quán
+// transactions/{id}.fromBranch  khoản cũ, chuyển từ sổ của đối tác đã xoá trước đây (nay không chuyển nữa); không tính vào Ví, thu chi của quán
 
 const nowIso = () => new Date().toISOString();
 
@@ -499,7 +499,7 @@ export const createBranchPin = async (uid, br, pin) => {
   await b.commit();
 };
 // Xoá đối tác: đơn cũ giữ nguyên nhưng dòng món của đối tác được đánh dấu (items[].branch) để không tính vào doanh thu quán;
-// sổ thu chi riêng của đối tác chuyển sang sổ quán, đánh dấu không tính vào doanh thu và chi phí (excludeRevenue).
+// sổ thu chi riêng của đối tác không chuyển sang sổ quán, để nguyên ở branches/{slug}/tx (không ai thấy, không mất dữ liệu).
 const commitChunks = async (ops) => {
   for (let i = 0; i < ops.length; i += 400) {
     const b = writeBatch(db);
@@ -511,23 +511,12 @@ export const deleteBranch = async (br, allMenu) => {
   const mine = allMenu.filter((m) => m.branch === br.slug);
   const ids = new Set(mine.map((m) => m.id)), names = new Set(mine.map((m) => m.name));
   const mark = (x) => (x.branch ? x : ids.has(x.menuId) || (!x.menuId && names.has(x.name)) ? { ...x, branch: br.slug } : x);
-  const [os, ts] = await Promise.all([
-    getDocs(query(collection(db, 'orders'), where('branches', 'array-contains', br.slug))),
-    getDocs(collection(db, 'branches', br.slug, 'tx')),
-  ]);
+  const os = await getDocs(query(collection(db, 'orders'), where('branches', 'array-contains', br.slug)));
   const ops = [];
   os.docs.forEach((d) => { const o = d.data(); if (Array.isArray(o.items)) ops.push((b) => b.update(d.ref, { items: o.items.map(mark) })); });
-  ts.docs.forEach((d) => {
-    const t = d.data();
-    ops.push((b) => b.set(doc(db, 'transactions', `bt-${br.slug}-${d.id}`), {
-      type: t.type, amount: t.amount || 0, createdAt: t.createdAt || nowIso(), excludeRevenue: true, fromBranch: br.slug,
-      description: `[Đối tác ${br.name || br.slug}] ${t.note || t.description || ''}`.trim(),
-    }));
-  });
   await commitChunks(ops);
   const b = writeBatch(db);
   mine.forEach((m) => b.update(doc(db, 'menu', m.id), { branch: deleteField() }));
-  ts.docs.forEach((d) => b.delete(d.ref));
   b.delete(doc(db, 'users', br.ownerPhone));
   b.delete(doc(db, 'pins', br.ownerPhone));
   b.delete(doc(db, 'branches', br.slug));
