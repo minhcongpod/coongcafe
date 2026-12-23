@@ -211,7 +211,6 @@ export default function OrderTab({ menu, users, orders, onTrack, onOpenOrder, on
             </button>
           ))}
         </div>
-        {owesShop && <p className="a-s">Món của Coong: bạn thu tiền khách rồi chuyển cho Coong. Đơn chờ Coong xác nhận đã nhận tiền.</p>}
         <label className="a-card w-notecard">
           <textarea
             className="w-note" rows={2} value={note} maxLength={300} placeholder="Ghi chú" aria-label="Ghi chú"
