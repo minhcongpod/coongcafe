@@ -2,7 +2,8 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem("coong-theme")||"xmas"}catch(e){document.documentElement.dataset.theme="xmas"}</script>
+<!-- mùa Tết 2027: mỗi máy mở lần đầu trong mùa bắt đầu bằng theme Tết để màn chờ có logo con dê ngay; sau đó theo theme quán chọn. Hết mùa đổi "tet" và "tet-2027" ở đây -->
+<script>try{var l=localStorage;if(l.getItem("coong-theme-mua")!=="tet-2027"){l.setItem("coong-theme-mua","tet-2027");l.setItem("coong-theme","tet")}document.documentElement.dataset.theme=l.getItem("coong-theme")||"tet"}catch(e){document.documentElement.dataset.theme="tet"}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="build" content="__BUILD__">
@@ -393,8 +394,11 @@ input{user-select:text;-webkit-user-select:text}
 .lgd{color:#fff}
 .hlogo.lgd{height:52px;width:133px;margin-top:0}
 .lgd{display:none!important}   /* logo mới (.lgx) dùng cho mọi theme; logo cũ không còn hiện */
+html:not([data-theme=xmas]):not([data-theme=tet]) img.lgx{content:url(/logo-mac-dinh.svg)}   /* theme mặc định: logo coong CAFE không mũ */
+html:not([data-theme=xmas]):not([data-theme=tet]) .hello img.lgx{object-fit:contain;object-position:left center}
+html[data-theme=tet] img.lgx{content:url(/logo-tet.svg)}   /* logo Tết: để ở đây chứ không ở tet.js để màn chờ hiện đúng ngay từ đầu */
 /* theme mặc định: không tuyết, không nhạc, nền Cacao đứng yên */
-html:not([data-theme=xmas]):not([data-theme=tet]) #home .homesnow,html:not([data-theme=xmas]):not([data-theme=tet]) #detail .snowfx,html:not([data-theme=xmas]) .musicbtn{display:none!important}
+html:not([data-theme=xmas]):not([data-theme=tet]) #home .homesnow,html:not([data-theme=xmas]):not([data-theme=tet]) #detail .snowfx,html:not([data-theme=xmas]):not([data-theme=tet]) .musicbtn{display:none!important}
 html:not([data-theme=xmas]):not([data-theme=tet]) #detail .bgphoto{animation:none}
 .hello b{display:block;font-size:32px;line-height:46px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cartbtn{width:52px;height:52px;background:rgba(255,255,255,.1);top:24px;left:314px;color:#fff}
@@ -1398,11 +1402,14 @@ function setTheme(id, save = true){
 }
 /* nhạc nền: trình duyệt chỉ cho phát sau lần chạm đầu tiên; nhớ lựa chọn tắt/bật, tạm dừng khi rời tab */
 (() => {
-  const a = new Audio('/xmas.mp3'); a.loop = true; a.volume = .175; a.preload = 'none';
+  /* mỗi theme một bài [file, âm lượng]; theme không có trong bảng thì không nhạc */
+  const SONGS = {xmas:['/xmas.mp3', .175], tet:['/tet.m4a', .35]};
+  const a = new Audio(); a.loop = true; a.preload = 'none';
   const btn = $('#music'); let on = true;
   try { on = localStorage.getItem('coong-music') !== '0'; } catch (e) {}
   const sync = () => btn.setAttribute('aria-pressed', on);
-  const themed = () => document.documentElement.dataset.theme === 'xmas';
+  let cur = '';
+  const themed = () => { const t = document.documentElement.dataset.theme, s = SONGS[t]; if (s && cur !== t) { cur = t; a.src = s[0]; a.volume = s[1]; } return !!s; };
   const play = () => { if (on && themed() && !document.hidden) a.play().catch(() => {}); };
   sync();
   addEventListener('coong-theme', () => { if (themed()) play(); else a.pause(); });
