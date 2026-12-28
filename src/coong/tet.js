@@ -1,4 +1,4 @@
-// Theme Tết: hoa mai và đồng tiền vàng rơi ở trang chủ (và nền chi tiết Cacao), mỗi lần chạm màn hình bắn một quả pháo bông vàng nhỏ: bay vút lên từ chỗ chạm rồi nổ.
+// Theme Tết: hoa mai và đồng tiền vàng rơi ở trang chủ và trang chi tiết mọi món, mỗi lần chạm màn hình bắn một quả pháo bông vàng nhỏ: bay vút lên từ chỗ chạm rồi nổ.
 // Chỉ chạy khi html[data-theme=tet]; đổi theme là tự gỡ. Dùng chung cho app khách và app quản lý.
 // mo: độ nhoè, vẽ sẵn trong hình nên máy không phải tính lại khi rơi
 const svg = (x) => (mo) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='-3 -3 30 30'>${mo ? `<filter id='m' x='-.3' y='-.3' width='1.600' height='1.600'><feGaussianBlur stdDeviation='${mo}'/></filter><g filter='url(#m)'>${x}</g>` : x}</svg>`)}")`;
@@ -17,8 +17,13 @@ const CSS = `
 html[data-theme=tet] .homesnow::before,html[data-theme=tet] .homesnow::after,html[data-theme=tet] .snowfx::before,html[data-theme=tet] .snowfx::after{display:none!important}
 html[data-theme=tet] .homesnow,html[data-theme=tet] .snowfx{animation:tet-host 1ms}
 @keyframes tet-host{from{outline-color:transparent}to{outline-color:transparent}}
+html[data-theme=tet] #detail .snowfx,html[data-theme=tet] .dr-detail .snowfx{display:block}
 html[data-theme=tet] .hello img.lgx,html[data-theme=tet] img.o-logo{object-fit:contain;object-position:left center}
 .tet-back{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
+.tet-nav{position:absolute;left:-24px;right:-24px;top:-8px;bottom:-24px;overflow:hidden;pointer-events:none}
+.tet-nav>i{position:absolute;transform-origin:0 0}
+.a-nav .tet-nav{display:none}
+.a-tab:not([hidden]):has(.homesnow)~.a-nav .tet-nav{display:block}
 .tet-p{position:absolute;pointer-events:none;will-change:transform;animation:tet-fall linear infinite}
 .tet-p b{display:block;width:100%;height:100%;background:center/contain no-repeat;animation:tet-flutter ease-in-out infinite alternate}
 @keyframes tet-fall{to{transform:translate3d(var(--dx),var(--fall),0)}}
@@ -34,9 +39,12 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 /* ---- hoa mai ---- */
 function fill(host) {
   if (!on || reduced() || host.querySelector('.tet-p')) return;
-  const h = (host.clientHeight || innerHeight) + 60;
+  const home = host.matches('.homesnow'), nav = home && !host.closest('.nd-prev') && document.querySelector('.a-nav,#home .nav');
+  // app quản lý: vùng rơi dừng ngay trên thanh dưới nên cho rơi tiếp tới hết màn hình
+  const more = nav && nav.matches('.a-nav') ? nav.offsetHeight + 32 : 0;
+  const h = (host.clientHeight || innerHeight) + more + 60;
   let back = host;
-  if (host.matches('.homesnow')) { back = document.createElement('i'); back.className = 'tet-back'; back.setAttribute('aria-hidden', 'true'); host.before(back); }
+  if (home) { back = document.createElement('i'); back.className = 'tet-back'; back.setAttribute('aria-hidden', 'true'); host.before(back); }
   for (const { n, size: z, op, dur: d, img, sau } of LOP) for (let i = 0; i < n; i++) {
     const p = document.createElement('i'), size = rnd(...z), dur = rnd(...d), r = rnd(0, 360);
     p.className = 'tet-p';
@@ -45,6 +53,26 @@ function fill(host) {
     p.innerHTML = `<b style="background-image:${img[i % 3 === 1 ? 1 : 0]};animation-duration:${rnd(1.8, 3.4).toFixed(1)}s;animation-delay:-${rnd(0, 3).toFixed(1)}s;--sw:${rnd(8, 22).toFixed(0)}px;--r0:${r.toFixed(0)}deg;--r1:${(r + rnd(60, 150)).toFixed(0)}deg"></b>`;
     (sau ? back : host).appendChild(p);
   }
+  if (nav) overNav(host, back, nav);
+}
+// hoa rơi phía trên thanh dưới: bản sao của đúng những hoa đang rơi, đặt trong thanh dưới và chỉ lộ ra ở dải đó, nên nối liền với phần phía trên
+let placeNav = null;
+function overNav(host, back, nav) {
+  nav.querySelectorAll('.tet-nav').forEach((n) => n.remove());
+  const strip = document.createElement('i'), box = document.createElement('i'), admin = nav.matches('.a-nav');
+  strip.className = 'tet-nav'; strip.setAttribute('aria-hidden', 'true');
+  // app khách: hoa mờ vốn đã nằm trên thanh dưới, chỉ cần sao lớp hoa rõ
+  for (const l of admin ? [back, host] : [back]) l.querySelectorAll('.tet-p').forEach((p) => box.appendChild(p.cloneNode(true)));
+  strip.appendChild(box); nav.appendChild(strip);
+  placeNav = () => {
+    const par = nav.offsetParent; if (!par || !host.isConnected) return;
+    const a = par.getBoundingClientRect(), b = host.getBoundingClientRect(), k = a.width / par.offsetWidth || 1;
+    if (!b.height) return;
+    const top = nav.offsetTop - 8, y = (b.top - a.top) / k;
+    box.style.cssText = `left:${(par.offsetWidth - b.width / k) / 2 - nav.offsetLeft + 24}px;top:${y - top}px;width:${b.width}px;height:${b.height}px;transform:scale(${1 / k})`;
+    if (!admin) back.style.clipPath = `inset(0 0 ${Math.max(0, b.height - (top - y) * k)}px 0)`;
+  };
+  placeNav();
 }
 // trang chủ của app quản lý được dựng lại mỗi khi đổi trang: host vừa hiện ra thì animation tet-host báo để rải hoa mai
 const onHost = (e) => { if (e.animationName === 'tet-host') fill(e.target); };
@@ -124,7 +152,7 @@ const onUp = (e) => {
   burst(e.clientX, e.clientY);
 };
 const onCancel = () => { down = null; };
-const fit = () => { if (!cv) return; const d = Math.min(2, devicePixelRatio || 1); cv.width = innerWidth * d; cv.height = innerHeight * d; };
+const fit = () => { if (!cv) return; const d = Math.min(2, devicePixelRatio || 1); cv.width = innerWidth * d; cv.height = innerHeight * d; if (placeNav) placeNav(); };
 const EVENTS = [['pointerdown', onDown], ['pointerup', onUp], ['pointercancel', onCancel], ['animationstart', onHost]];
 
 function start() {
@@ -138,8 +166,8 @@ function start() {
 function stop() {
   if (!on) return; on = false;
   removeEventListener('resize', fit); EVENTS.forEach(([t, f]) => removeEventListener(t, f, true));
-  cancelAnimationFrame(raf); raf = 0; bursts = []; down = null;
-  document.querySelectorAll('.tet-p,.tet-back').forEach((n) => n.remove());
+  cancelAnimationFrame(raf); raf = 0; bursts = []; down = null; placeNav = null;
+  document.querySelectorAll('.tet-p,.tet-back,.tet-nav').forEach((n) => n.remove());
   [style, cv].forEach((n) => n && n.remove()); style = cv = g = null;
 }
 const sync = () => (document.documentElement.dataset.theme === 'tet' ? start() : stop());
