@@ -32,9 +32,14 @@ html[data-theme=tet] .a-tab>.dr-home>.homesnow,.a-tab>.dr-home>.tet-back{bottom:
 @keyframes tet-fall{to{transform:translate3d(var(--dx),var(--fall),0)}}
 @keyframes tet-flutter{from{transform:translate3d(calc(var(--sw)*-1),0,0) rotate(var(--r0)) rotateX(10deg) rotateY(-25deg)}to{transform:translate3d(var(--sw),0,0) rotate(var(--r1)) rotateX(55deg) rotateY(40deg)}}
 `;
-const TAIL = 6, RISE = 620, GOLD = ['#ffe9a8', '#ffd45e', '#ffbf2e', '#ffcb45'];
+const TAIL = 6, GOLD = ['#ffe9a8', '#ffd45e', '#ffbf2e', '#ffcb45'];
+// hai kiểu pháo thay phiên nhau mỗi lần chạm: thấp nhỏ rồi cao to; trong mỗi kiểu thì độ cao, độ lệch, cỡ bông (px) đều ngẫu nhiên
+const KIEU = [
+  { cao: [100, 175], lech: [5, 40], R: [46, 62], rise: 600, n: [24, 12] },
+  { cao: [270, 430], lech: [45, 120], R: [84, 112], rise: 900, n: [34, 18] },
+];
 const MAX_BURSTS = 6; // chạm liên tục thì bỏ quả cũ nhất, máy yếu không bị giật
-let on = false, cv = null, g = null, bursts = [], raf = 0, last = 0, style = null, down = null;
+let lan = 0, huong = 1, on = false, cv = null, g = null, bursts = [], raf = 0, last = 0, style = null, down = null;
 
 const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -79,18 +84,23 @@ function overNav(host, back, nav) {
 const onHost = (e) => { if (e.animationName === 'tet-host') fill(e.target); };
 
 /* ---- pháo hoa ---- */
-// quả pháo bay từ (x, y0) lên tới (x, y) trong RISE ms (t < 0), tới nơi thì nổ (t >= 0)
+// quả pháo bay từ (x, y0) lên tới (x, y) trong b.rise ms (t < 0), tới nơi thì nổ (t >= 0)
 function burst(x0, y0) {
   if (reduced() || !cv) return;
-  const R = 58, ps = [], x = x0 + rnd(-14, 14), y = Math.max(40, y0 - rnd(130, 170));
+  const k = KIEU[lan++ % 2], R = rnd(...k.R), ps = [];
+  // lần sau thường bay sang hướng khác lần trước; sát mép màn hình thì bay vào trong
+  if (Math.random() < .8) huong = -huong;
+  const d = rnd(...k.lech), m = Math.min(60, innerWidth / 6);
+  if (x0 + huong * d < m || x0 + huong * d > innerWidth - m) huong = x0 < innerWidth / 2 ? 1 : -1;
+  const x = x0 + huong * d, y = Math.max(Math.min(R * .8, y0 * .6), y0 - rnd(...k.cao));
   const add = (n, v0, v1, m0, m1) => {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + rnd(-.06, .06), v = R * rnd(v0, v1);
       ps.push({ c: Math.cos(a) * v, s: Math.sin(a) * v, max: rnd(m0, m1), k: GOLD[(Math.random() * GOLD.length) | 0], w: rnd(.9, 1.5) });
     }
   };
-  add(24, .88, 1.05, 1200, 1600); add(12, .4, .62, 1000, 1400);
-  bursts.push({ x, y, x0, y0, t: -RISE, ps });
+  add(k.n[0], .88, 1.05, 1200, 1600); add(k.n[1], .4, .62, 1000, 1400);
+  bursts.push({ x, y, x0, y0, rise: k.rise, t: -k.rise, ps });
   if (bursts.length > MAX_BURSTS) bursts.shift();
   if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
 }
@@ -100,8 +110,8 @@ const drop = (t) => 16 * Math.pow(t / 1000, 2);
 
 // quả pháo đang bay: chạy nhanh rồi chậm lại khi tới đỉnh, kéo theo đuôi lửa
 function rocket(b) {
-  const at = (t) => { const k = Math.min(1, Math.max(0, t / RISE)), e = 1 - (1 - k) * (1 - k); return [b.x0 + (b.x - b.x0) * e, b.y0 + (b.y - b.y0) * e]; };
-  const t = b.t + RISE, [x, y] = at(t);
+  const at = (t) => { const k = Math.min(1, Math.max(0, t / b.rise)), e = 1 - (1 - k) * (1 - k); return [b.x0 + (b.x - b.x0) * e, b.y0 + (b.y - b.y0) * e]; };
+  const t = b.t + b.rise, [x, y] = at(t);
   g.strokeStyle = '#ffcb45';
   for (let q = 0, px = x, py = y; q < TAIL; q++) {
     const [nx, ny] = at(t - 170 * (q + 1) / TAIL);
@@ -167,7 +177,7 @@ function start() {
 function stop() {
   if (!on) return; on = false;
   removeEventListener('resize', fit); EVENTS.forEach(([t, f]) => removeEventListener(t, f, true));
-  cancelAnimationFrame(raf); raf = 0; bursts = []; down = null; placeNav = null;
+  cancelAnimationFrame(raf); raf = 0; bursts = []; lan = 0; down = null; placeNav = null;
   document.querySelectorAll('.tet-p,.tet-back,.tet-nav').forEach((n) => n.remove());
   [style, cv].forEach((n) => n && n.remove()); style = cv = g = null;
 }
