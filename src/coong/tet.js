@@ -22,8 +22,11 @@ html[data-theme=tet] .hello img.lgx,html[data-theme=tet] img.o-logo{object-fit:c
 .tet-back{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
 .tet-nav{position:absolute;left:-24px;right:-24px;top:-8px;bottom:-24px;overflow:hidden;pointer-events:none}
 .tet-nav>i{position:absolute;transform-origin:0 0}
-.a-nav .tet-nav{display:none}
-.a-tab:not([hidden]):has(.homesnow)~.a-nav .tet-nav{display:block}
+/* app quản lý: trang Đồ uống nằm trên thanh dưới và vùng rơi kéo dài tới hết màn hình, nên chỉ có một lớp hoa liền mạch; phần đệm dưới cho chạm xuyên qua để bấm thanh dưới */
+html[data-theme=tet] .a-tab:has(>.dr-home){z-index:1;pointer-events:none}
+html[data-theme=tet] .a-tab:has(>.dr-home)>*{pointer-events:auto}
+html[data-theme=tet] .a-tab>.dr-home{overflow:visible;clip-path:inset(0 0 -80px 0)}
+html[data-theme=tet] .a-tab>.dr-home>.homesnow,.a-tab>.dr-home>.tet-back{bottom:-80px}
 .tet-p{position:absolute;pointer-events:none;will-change:transform;animation:tet-fall linear infinite}
 .tet-p b{display:block;width:100%;height:100%;background:center/contain no-repeat;animation:tet-flutter ease-in-out infinite alternate}
 @keyframes tet-fall{to{transform:translate3d(var(--dx),var(--fall),0)}}
@@ -39,10 +42,8 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 /* ---- hoa mai ---- */
 function fill(host) {
   if (!on || reduced() || host.querySelector('.tet-p')) return;
-  const home = host.matches('.homesnow'), nav = home && !host.closest('.nd-prev') && document.querySelector('.a-nav,#home .nav');
-  // app quản lý: vùng rơi dừng ngay trên thanh dưới nên cho rơi tiếp tới hết màn hình
-  const more = nav && nav.matches('.a-nav') ? nav.offsetHeight + 32 : 0;
-  const h = (host.clientHeight || innerHeight) + more + 60;
+  const home = host.matches('.homesnow'), nav = home && host.closest('#home') && document.querySelector('#home .nav');
+  const h = (host.clientHeight || innerHeight) + 60;
   let back = host;
   if (home) { back = document.createElement('i'); back.className = 'tet-back'; back.setAttribute('aria-hidden', 'true'); host.before(back); }
   for (const { n, size: z, op, dur: d, img, sau } of LOP) for (let i = 0; i < n; i++) {
@@ -55,14 +56,14 @@ function fill(host) {
   }
   if (nav) overNav(host, back, nav);
 }
-// hoa rơi phía trên thanh dưới: bản sao của đúng những hoa đang rơi, đặt trong thanh dưới và chỉ lộ ra ở dải đó, nên nối liền với phần phía trên
+// app khách, hoa rơi phía trên thanh dưới: bản sao của đúng những hoa đang rơi, đặt trong thanh dưới và chỉ lộ ra ở dải đó, nên nối liền với phần phía trên
 let placeNav = null;
 function overNav(host, back, nav) {
   nav.querySelectorAll('.tet-nav').forEach((n) => n.remove());
-  const strip = document.createElement('i'), box = document.createElement('i'), admin = nav.matches('.a-nav');
+  const strip = document.createElement('i'), box = document.createElement('i');
   strip.className = 'tet-nav'; strip.setAttribute('aria-hidden', 'true');
-  // app khách: hoa mờ vốn đã nằm trên thanh dưới, chỉ cần sao lớp hoa rõ
-  for (const l of admin ? [back, host] : [back]) l.querySelectorAll('.tet-p').forEach((p) => box.appendChild(p.cloneNode(true)));
+  // hoa mờ vốn đã nằm trên thanh dưới, chỉ cần sao lớp hoa rõ
+  back.querySelectorAll('.tet-p').forEach((p) => box.appendChild(p.cloneNode(true)));
   strip.appendChild(box); nav.appendChild(strip);
   placeNav = () => {
     const par = nav.offsetParent; if (!par || !host.isConnected) return;
@@ -70,7 +71,7 @@ function overNav(host, back, nav) {
     if (!b.height) return;
     const top = nav.offsetTop - 8, y = (b.top - a.top) / k;
     box.style.cssText = `left:${(par.offsetWidth - b.width / k) / 2 - nav.offsetLeft + 24}px;top:${y - top}px;width:${b.width}px;height:${b.height}px;transform:scale(${1 / k})`;
-    if (!admin) back.style.clipPath = `inset(0 0 ${Math.max(0, b.height - (top - y) * k)}px 0)`;
+    back.style.clipPath = `inset(0 0 ${Math.max(0, b.height - (top - y) * k)}px 0)`;
   };
   placeNav();
 }
