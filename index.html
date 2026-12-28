@@ -1413,6 +1413,12 @@ function setTheme(id, save = true){
   const play = () => { if (on && themed() && !document.hidden) a.play().catch(() => {}); };
   sync();
   addEventListener('coong-theme', () => { if (themed()) play(); else a.pause(); });
+  /* tải sẵn cả bài ngay khi trang dựng xong, để lần chạm đầu tiên là nghe thấy liền thay vì lúc đó mới bắt đầu tải */
+  const warm = () => {
+    if (!on || !themed()) return; const t = cur;
+    fetch(SONGS[t][0]).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { if (cur === t && a.paused && !a.currentTime) { a.preload = 'auto'; a.src = URL.createObjectURL(b); a.load(); } }).catch(() => {});
+  };
+  if (document.readyState === 'complete') warm(); else addEventListener('load', warm);
   /* trình duyệt chỉ cho phát sau một thao tác thật của người dùng (chạm nhả / bấm / phím), và thao tác đầu có thể trượt; nên cứ thử lại ở mỗi thao tác cho tới khi phát được */
   let started = false;
   const EV = ['pointerup', 'click', 'touchend', 'keydown'];
