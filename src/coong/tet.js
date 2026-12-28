@@ -8,7 +8,7 @@ const XU = svg(`<circle cx='12' cy='12' r='11' fill='#e09a12'/><circle cx='12' c
 // các lớp xa gần: số lượng, cỡ px, độ đậm, số giây rơi, độ nhoè. Xa thì bé, mờ, chậm; gần thì to, nhanh; vài cái sát màn hình to và nhoè.
 // sau: ở trang chủ rơi phía sau thẻ đồ uống; chỉ hoa, xu mờ mới rơi phía trước thẻ
 const LOP = [
-  { n: 11, size: [6, 10], op: [.22, .45], dur: [17, 24], mo: 0 },
+  { n: 4, size: [6, 10], op: [.22, .45], dur: [17, 24], mo: 0 },
   { n: 8, size: [13, 19], op: [.6, .85], dur: [12, 16], mo: 0, sau: true },
   { n: 5, size: [24, 33], op: [.95, 1], dur: [8, 11], mo: 0, sau: true },
   { n: 3, size: [40, 54], op: [.3, .45], dur: [6, 8], mo: 1.7 },
