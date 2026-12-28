@@ -2,7 +2,8 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem("coong-theme")||"default"}catch(e){document.documentElement.dataset.theme="default"}</script>
+<!-- mùa Tết 2027: mỗi máy mở lần đầu trong mùa bắt đầu bằng theme Tết để màn chờ có logo con dê ngay; sau đó theo theme quán chọn. Hết mùa đổi "tet" và "tet-2027" ở đây -->
+<script>try{var l=localStorage;if(l.getItem("coong-theme-mua")!=="tet-2027"){l.setItem("coong-theme-mua","tet-2027");l.setItem("coong-theme","tet")}document.documentElement.dataset.theme=l.getItem("coong-theme")||"tet"}catch(e){document.documentElement.dataset.theme="tet"}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <meta name="build" content="__BUILD__">
@@ -393,8 +394,8 @@ input{user-select:text;-webkit-user-select:text}
 .lgd{color:#fff}
 .hlogo.lgd{height:52px;width:133px;margin-top:0}
 .lgd{display:none!important}   /* logo mới (.lgx) dùng cho mọi theme; logo cũ không còn hiện */
-html:not([data-theme=xmas]):not([data-theme=tet]) img.lgx{content:url(/logo-mac-dinh.svg)}   /* theme mặc định: logo gốc viết tay */
-html:not([data-theme=xmas]):not([data-theme=tet]) .hello img.lgx{width:133px;height:52px;margin-top:0}
+html:not([data-theme=xmas]):not([data-theme=tet]) img.lgx{content:url(/logo-mac-dinh.svg)}   /* theme mặc định: logo coong CAFE không mũ */
+html:not([data-theme=xmas]):not([data-theme=tet]) .hello img.lgx{object-fit:contain;object-position:left center}
 html[data-theme=tet] img.lgx{content:url(/logo-tet.svg)}   /* logo Tết: để ở đây chứ không ở tet.js để màn chờ hiện đúng ngay từ đầu */
 /* theme mặc định: không tuyết, không nhạc, nền Cacao đứng yên */
 html:not([data-theme=xmas]):not([data-theme=tet]) #home .homesnow,html:not([data-theme=xmas]):not([data-theme=tet]) #detail .snowfx,html:not([data-theme=xmas]):not([data-theme=tet]) .musicbtn{display:none!important}
@@ -2914,7 +2915,7 @@ function startSession(s){
     stopMenu = a.watchMenu(applyMenu, () => {});
     if (stopWallet) stopWallet(); stopWallet = a.watchWallet(s.phone, b => { walletBal = b; renderWallet(); }, () => {});
     /* theme do admin chọn (meta/shop.theme) áp dụng cho mọi app khách */
-    if (stopShop) stopShop(); stopShop = a.watchShop(s2 => { shop = s2 || {}; renderPromo(); applyStartDrink(); let th = shop.theme; if (!th) { try { th = localStorage.getItem('coong-theme') || 'xmas'; } catch (e) { th = 'xmas'; } } if (th !== document.documentElement.dataset.theme) setTheme(th); applyMenu(lastMenu); }, () => {});
+    if (stopShop) stopShop(); stopShop = a.watchShop(s2 => { shop = s2 || {}; renderPromo(); applyStartDrink(); if (shop.theme && shop.theme !== document.documentElement.dataset.theme) setTheme(shop.theme); applyMenu(lastMenu); }, () => {});
   });
 }
 function endSession(){
