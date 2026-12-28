@@ -2710,6 +2710,8 @@ let session = null, stopOrders = null, stopMenu = null, stopShop = null, stopWal
 function setName(n){ $('#helloName').textContent = n; aName.value = n; savedName = n; }
 const prettyPhone = p => p.replace(/^(\d{4})(\d{3})(\d+)$/, '$1 $2 $3');
 const digits = v => v.replace(/\D/g, '');
+/* không nối được máy chủ lúc đăng nhập: hay gặp khi mở link trong Messenger, Telegram */
+const NO_NET = 'Vui lòng mở lại bằng Safari hoặc Chrome';
 const tail = p => '••• ' + p.slice(-3);
 const pinIn = $$('.pinbox input', authEl);
 function clearErr(){ forms.forEach(f => { $$('.err', f).forEach(x => x.classList.remove('err')); $('.aerr', f).textContent = ''; }); }
@@ -2759,7 +2761,7 @@ formOf('phone').addEventListener('submit', async e => {
   e.preventDefault(); $('#kbProxy').focus({preventScroll:true}); const f = e.target, p = readPhone(f); if (!p) return;
   const b = $('[type=submit]', f), t = b.textContent; b.textContent = 'Đang kiểm tra…'; b.disabled = true;
   let acc;
-  try { acc = await (await api()).lookup(p); } catch (err) { b.textContent = t; b.disabled = false; return bad(f, [f.elements.phone], 'Chưa kết nối được, thử lại nhé.'); }
+  try { acc = await (await api()).lookup(p); } catch (err) { b.textContent = t; b.disabled = false; return bad(f, [f.elements.phone], NO_NET); }
   b.textContent = t; b.disabled = false;
   A.phone = p;
   if (acc) { A.name = acc.name; A.mode = p === pendingReset() ? 'reset' : 'enter'; go('pin'); } else go('reg');
@@ -2773,7 +2775,7 @@ formOf('forgot').addEventListener('submit', async e => {
   if (!v) return bad(f, [n], 'Nhập tên đặt hàng bạn đã đăng ký nhé.');
   const b = $('[type=submit]', f), t = b.textContent; b.textContent = 'Đang kiểm tra…'; b.disabled = true;
   let acc;
-  try { acc = await (await api()).lookup(p); } catch (err) { b.textContent = t; b.disabled = false; return bad(f, [f.elements.phone], 'Chưa kết nối được, thử lại nhé.'); }
+  try { acc = await (await api()).lookup(p); } catch (err) { b.textContent = t; b.disabled = false; return bad(f, [f.elements.phone], NO_NET); }
   b.textContent = t; b.disabled = false;
   if (!acc) return bad(f, [f.elements.phone], 'Số này chưa đăng ký, kiểm tra lại giúp mình nhé.');
   if (!sameName(acc.name, v)) return bad(f, [n], 'Tên chưa khớp với số này, thử lại nhé.');
@@ -2823,7 +2825,7 @@ formOf('pin').addEventListener('submit', async e => {
   /* wrong PINs never lock the account; the customer can keep trying or ask the shop */
   if (A.mode === 'enter') {
     checking = true; let ok;
-    try { ok = await (await api()).signIn(A.phone, p); } catch (err) { checking = false; return pinErr('Chưa kết nối được, thử lại nhé.'); }
+    try { ok = await (await api()).signIn(A.phone, p); } catch (err) { checking = false; return pinErr(NO_NET); }
     checking = false;
     if (!ok) return pinErr('Có vậy mà cũng quên...');
     /* shop-created accounts start on 0000: the customer must pick their own PIN before going in */
