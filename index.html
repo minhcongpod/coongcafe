@@ -393,6 +393,7 @@ input{user-select:text;-webkit-user-select:text}
 .lgd{color:#fff}
 .hlogo.lgd{height:52px;width:133px;margin-top:0}
 .lgd{display:none!important}   /* logo mới (.lgx) dùng cho mọi theme; logo cũ không còn hiện */
+html[data-theme=tet] img.lgx{content:url(/logo-tet.svg)}   /* logo Tết: để ở đây chứ không ở tet.js để màn chờ hiện đúng ngay từ đầu */
 /* theme mặc định: không tuyết, không nhạc, nền Cacao đứng yên */
 html:not([data-theme=xmas]):not([data-theme=tet]) #home .homesnow,html:not([data-theme=xmas]):not([data-theme=tet]) #detail .snowfx,html:not([data-theme=xmas]):not([data-theme=tet]) .musicbtn{display:none!important}
 html:not([data-theme=xmas]):not([data-theme=tet]) #detail .bgphoto{animation:none}

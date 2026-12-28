@@ -17,7 +17,6 @@ const CSS = `
 html[data-theme=tet] .homesnow::before,html[data-theme=tet] .homesnow::after,html[data-theme=tet] .snowfx::before,html[data-theme=tet] .snowfx::after{display:none!important}
 html[data-theme=tet] .homesnow,html[data-theme=tet] .snowfx{animation:tet-host 1ms}
 @keyframes tet-host{from{outline-color:transparent}to{outline-color:transparent}}
-html[data-theme=tet] img.lgx{content:url(/logo-tet.svg)}
 html[data-theme=tet] .hello img.lgx,html[data-theme=tet] img.o-logo{object-fit:contain;object-position:left center}
 .tet-back{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
 .tet-p{position:absolute;pointer-events:none;will-change:transform;animation:tet-fall linear infinite}
