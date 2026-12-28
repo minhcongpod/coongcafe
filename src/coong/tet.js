@@ -17,6 +17,7 @@ html[data-theme=tet] .homesnow::before,html[data-theme=tet] .homesnow::after,htm
 html[data-theme=tet] .homesnow,html[data-theme=tet] .snowfx{animation:tet-host 1ms}
 @keyframes tet-host{from{outline-color:transparent}to{outline-color:transparent}}
 html[data-theme=tet] img.lgx{content:url(/logo-tet.svg)}
+html[data-theme=tet] .hello img.lgx,html[data-theme=tet] img.o-logo{object-fit:contain;object-position:left center}
 .tet-p{position:absolute;pointer-events:none;will-change:transform;animation:tet-fall linear infinite}
 .tet-p b{display:block;width:100%;height:100%;background:center/contain no-repeat;animation:tet-flutter ease-in-out infinite alternate}
 @keyframes tet-fall{to{transform:translate3d(var(--dx),var(--fall),0)}}
