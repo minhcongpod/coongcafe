@@ -1,40 +1,45 @@
-// Theme Tết: cánh đào rơi ở trang chủ (và nền chi tiết Cacao), mỗi lần chạm màn hình bắn một quả pháo bông vàng nhỏ: bay vút lên từ chỗ chạm rồi nổ.
+// Theme Tết: nền đỏ, hoa mai và đồng tiền vàng rơi ở trang chủ (và nền chi tiết Cacao), mỗi lần chạm màn hình bắn một quả pháo bông vàng nhỏ: bay vút lên từ chỗ chạm rồi nổ.
 // Chỉ chạy khi html[data-theme=tet]; đổi theme là tự gỡ. Dùng chung cho app khách và app quản lý.
-const petal = (a, b, d) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><defs><radialGradient id='g' cx='.5' cy='1' r='1'><stop offset='0' stop-color='${d}'/><stop offset='.4' stop-color='${b}'/><stop offset='1' stop-color='${a}'/></radialGradient></defs><path fill='url(#g)' d='M12 23C5 19 1.500 13 3 7.500 4 3.500 7.500 1 10.500 1.800L12 4.200 13.500 1.800C16.500 1 20 3.500 21 7.500 22.500 13 19 19 12 23Z'/></svg>`)}")`;
+const svg = (x) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'>${x}</svg>`)}")`;
+// hoa mai vàng 5 cánh và đồng tiền vàng lỗ vuông; ROI: [hình, cỡ nhỏ nhất, cỡ lớn nhất], rải lần lượt
+const MAI = svg(`<g fill='#ffd21f' stroke='#f0a800' stroke-width='.5'>${[0, 72, 144, 216, 288].map((d) => `<path transform='rotate(${d} 12 12)' d='M12 12C7.500 9.500 7.500 2 12 1.500 16.500 2 16.500 9.500 12 12Z'/>`).join('')}</g><circle cx='12' cy='12' r='2.300' fill='#e8890c'/><g fill='#b3400e'>${[0, 60, 120, 180, 240, 300].map((d) => `<circle transform='rotate(${d} 12 12)' cx='12' cy='8.600' r='.7'/>`).join('')}</g>`);
+const XU = svg(`<circle cx='12' cy='12' r='11' fill='#e09a12'/><circle cx='12' cy='12' r='10' fill='#ffcf45'/><circle cx='12' cy='12' r='8' fill='none' stroke='#d98f10' stroke-width='1'/><path d='M9 9h6v6H9Z' fill='#7a4a00' stroke='#d98f10' stroke-width='1'/><path d='M4.500 9A8.500 8.500 0 0 1 9 4.500' fill='none' stroke='#fff3c4' stroke-width='1.400' stroke-linecap='round'/>`);
+const ROI = [[MAI, 14, 24], [XU, 13, 19], [MAI, 12, 19]];
+// nền đỏ của app khách; các nút, thẻ đều là lớp trắng mờ nên đặt lên nền đỏ vẫn đọc được, chỉ cần làm sáng màu chữ trạng thái. Màn chờ, đăng nhập và chi tiết món giữ nền riêng
+const RED = 'radial-gradient(115% 62% at 50% 44%,#c8171f 0%,#a30d17 48%,#6d0710 100%)', BAR = '#8d0a13';
 const CSS = `
 html[data-theme=tet] .homesnow::before,html[data-theme=tet] .homesnow::after,html[data-theme=tet] .snowfx::before,html[data-theme=tet] .snowfx::after{display:none!important}
 html[data-theme=tet] .homesnow,html[data-theme=tet] .snowfx{animation:tet-host 1ms}
 @keyframes tet-host{from{outline-color:transparent}to{outline-color:transparent}}
 html[data-theme=tet] img.lgx{content:url(/logo-tet.svg)}
+html[data-theme=tet] #home,html[data-theme=tet] #cart,html[data-theme=tet] .page:not(#auth){background:${RED};--err:#ffc4bf;--gray:rgba(255,255,255,.7);--ok:#9df2ae;--info:#9be8ff}
+html[data-theme=tet] .nav button:not(.on):not(.promo):not(.nacc),html[data-theme=tet] .nav button.nacc:not(.on)>svg{opacity:.45}
 .tet-p{position:absolute;top:-24px;pointer-events:none;will-change:transform;animation:tet-fall linear infinite}
 .tet-p b{display:block;width:100%;height:100%;background:center/contain no-repeat;animation:tet-flutter ease-in-out infinite alternate}
-.tet-p.c0 b{background-image:${petal('#ffd3df', '#ff9dba', '#e8487a')}}
-.tet-p.c1 b{background-image:${petal('#ffb6cb', '#ff7fa6', '#d9336a')}}
-.tet-p.c2 b{background-image:${petal('#ffeaf0', '#ffc2d3', '#f0769b')}}
 @keyframes tet-fall{to{transform:translate3d(var(--dx),var(--fall),0)}}
 @keyframes tet-flutter{from{transform:translate3d(calc(var(--sw)*-1),0,0) rotate(var(--r0)) rotateX(10deg) rotateY(-25deg)}to{transform:translate3d(var(--sw),0,0) rotate(var(--r1)) rotateX(55deg) rotateY(40deg)}}
 `;
-const PETALS = 22, TAIL = 6, RISE = 620, GOLD = ['#ffe9a8', '#ffd45e', '#ffbf2e', '#ffcb45'];
+const COUNT = 22, TAIL = 6, RISE = 620, GOLD = ['#ffe9a8', '#ffd45e', '#ffbf2e', '#ffcb45'];
 const MAX_BURSTS = 6; // chạm liên tục thì bỏ quả cũ nhất, máy yếu không bị giật
 let on = false, cv = null, g = null, bursts = [], raf = 0, last = 0, style = null, down = null;
 
 const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rnd = (a, b) => a + Math.random() * (b - a);
 
-/* ---- cánh đào ---- */
+/* ---- hoa mai ---- */
 function fill(host) {
   if (!on || reduced() || host.querySelector('.tet-p')) return;
   const h = (host.clientHeight || innerHeight) + 60;
-  for (let i = 0; i < PETALS; i++) {
-    const p = document.createElement('i'), size = rnd(9, 19), dur = rnd(10, 19), dx = rnd(-70, 30);
-    p.className = `tet-p c${i % 3}`;
-    p.style.cssText = `left:${((i + Math.random()) / PETALS) * 108}%;width:${size}px;height:${size}px;opacity:${rnd(.65, .95).toFixed(2)};animation-duration:${dur.toFixed(1)}s;animation-delay:-${rnd(0, dur).toFixed(1)}s;--fall:${h}px;--dx:${dx.toFixed(0)}px`;
+  for (let i = 0; i < COUNT; i++) {
+    const p = document.createElement('i'), [img, s0, s1] = ROI[i % ROI.length], size = rnd(s0, s1), dur = rnd(10, 19), dx = rnd(-70, 30);
+    p.className = 'tet-p';
+    p.style.cssText = `left:${((i + Math.random()) / COUNT) * 108}%;width:${size}px;height:${size}px;opacity:${rnd(.65, .95).toFixed(2)};animation-duration:${dur.toFixed(1)}s;animation-delay:-${rnd(0, dur).toFixed(1)}s;--fall:${h}px;--dx:${dx.toFixed(0)}px`;
     const r = rnd(0, 360);
-    p.innerHTML = `<b style="animation-duration:${rnd(1.8, 3.4).toFixed(1)}s;animation-delay:-${rnd(0, 3).toFixed(1)}s;--sw:${rnd(8, 22).toFixed(0)}px;--r0:${r.toFixed(0)}deg;--r1:${(r + rnd(60, 150)).toFixed(0)}deg"></b>`;
+    p.innerHTML = `<b style="background-image:${img.replace(/"/g, "&quot;")};animation-duration:${rnd(1.8, 3.4).toFixed(1)}s;animation-delay:-${rnd(0, 3).toFixed(1)}s;--sw:${rnd(8, 22).toFixed(0)}px;--r0:${r.toFixed(0)}deg;--r1:${(r + rnd(60, 150)).toFixed(0)}deg"></b>`;
     host.appendChild(p);
   }
 }
-// trang chủ của app quản lý được dựng lại mỗi khi đổi trang: host vừa hiện ra thì animation tet-host báo để rải cánh đào
+// trang chủ của app quản lý được dựng lại mỗi khi đổi trang: host vừa hiện ra thì animation tet-host báo để rải hoa mai
 const onHost = (e) => { if (e.animationName === 'tet-host') fill(e.target); };
 
 /* ---- pháo hoa ---- */
@@ -115,8 +120,11 @@ const onCancel = () => { down = null; };
 const fit = () => { if (!cv) return; const d = Math.min(2, devicePixelRatio || 1); cv.width = innerWidth * d; cv.height = innerHeight * d; };
 const EVENTS = [['pointerdown', onDown], ['pointerup', onUp], ['pointercancel', onCancel], ['animationstart', onHost]];
 
+// thanh trạng thái điện thoại đổi theo nền đỏ (chỉ app khách), tắt theme thì trả lại
+const bar = (c) => { const m = document.querySelector('meta[name=theme-color]'); if (m && document.getElementById('home')) m.content = c; };
+
 function start() {
-  if (on) return; on = true;
+  if (on) return; on = true; bar(BAR);
   style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
   cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true');
   cv.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483001';
@@ -124,7 +132,7 @@ function start() {
   addEventListener('resize', fit); EVENTS.forEach(([t, f]) => addEventListener(t, f, true));
 }
 function stop() {
-  if (!on) return; on = false;
+  if (!on) return; on = false; bar('#000000');
   removeEventListener('resize', fit); EVENTS.forEach(([t, f]) => removeEventListener(t, f, true));
   cancelAnimationFrame(raf); raf = 0; bursts = []; down = null;
   document.querySelectorAll('.tet-p').forEach((n) => n.remove());
