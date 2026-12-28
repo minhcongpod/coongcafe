@@ -72,11 +72,11 @@ function overNav(host, back, nav) {
   strip.appendChild(box); nav.appendChild(strip);
   placeNav = () => {
     const par = nav.offsetParent; if (!par || !host.isConnected) return;
-    const a = par.getBoundingClientRect(), b = host.getBoundingClientRect(), k = a.width / par.offsetWidth || 1;
+    const a = par.getBoundingClientRect(), b = host.getBoundingClientRect(), k = a.width / par.offsetWidth || 1, w = host.offsetWidth, q = b.width / w || 1; // k, q: độ phóng của khung chứa thanh dưới và của vùng rơi
     if (!b.height) return;
     const top = nav.offsetTop - 8, y = (b.top - a.top) / k;
-    box.style.cssText = `left:${(par.offsetWidth - b.width / k) / 2 - nav.offsetLeft + 24}px;top:${y - top}px;width:${b.width}px;height:${b.height}px;transform:scale(${1 / k})`;
-    back.style.clipPath = `inset(0 0 ${Math.max(0, b.height - (top - y) * k)}px 0)`;
+    box.style.cssText = `left:${(par.offsetWidth - b.width / k) / 2 - nav.offsetLeft + 24}px;top:${y - top}px;width:${w}px;height:${host.offsetHeight}px;transform:scale(${q / k})`;
+    back.style.clipPath = `inset(0 0 ${Math.max(0, b.height - (top - y) * k) / q}px 0)`;
   };
   placeNav();
 }
