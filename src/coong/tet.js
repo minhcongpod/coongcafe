@@ -1,83 +1,126 @@
-// Theme Tết: lồng đèn đỏ, hoa mai đào rơi (CSS) và bấm vào đâu thì cây quất phun quả ra từ đó.
+// Theme Tết: cánh đào rơi ở trang chủ (và nền chi tiết Cacao), mỗi lần chạm màn hình bắn một quả pháo hoa vàng ngay chỗ chạm.
 // Chỉ chạy khi html[data-theme=tet]; đổi theme là tự gỡ. Dùng chung cho app khách và app quản lý.
+const petal = (a, b, d) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><defs><radialGradient id='g' cx='.5' cy='1' r='1'><stop offset='0' stop-color='${d}'/><stop offset='.4' stop-color='${b}'/><stop offset='1' stop-color='${a}'/></radialGradient></defs><path fill='url(#g)' d='M12 23C5 19 1.500 13 3 7.500 4 3.500 7.500 1 10.500 1.800L12 4.200 13.500 1.800C16.500 1 20 3.500 21 7.500 22.500 13 19 19 12 23Z'/></svg>`)}")`;
+const HOSTS = '.homesnow,.snowfx';
 const CSS = `
-html[data-theme=tet] #home .homesnow::before,html[data-theme=tet] .dr-home .homesnow::before,html[data-theme=tet] #detail .snowfx::before,html[data-theme=tet] .dr-detail .snowfx::before{opacity:.9;background-image:radial-gradient(5px 4px at 30px 40px,#ffd23f,transparent),radial-gradient(4px 3px at 110px 150px,#ffb3c7,transparent),radial-gradient(5.5px 4.5px at 190px 80px,#ffd23f,transparent),radial-gradient(4.5px 3.5px at 270px 200px,#ff9bb5,transparent),radial-gradient(5px 4px at 340px 110px,#ffe27a,transparent)}
-html[data-theme=tet] #home .homesnow::after,html[data-theme=tet] .dr-home .homesnow::after,html[data-theme=tet] #detail .snowfx::after,html[data-theme=tet] .dr-detail .snowfx::after{opacity:.7;background-image:radial-gradient(3.5px 3px at 60px 90px,#ffb3c7,transparent),radial-gradient(4px 3.4px at 150px 30px,#ffd23f,transparent),radial-gradient(3.4px 3px at 240px 170px,#ffe27a,transparent),radial-gradient(4px 3.4px at 320px 60px,#ff9bb5,transparent)}
-.tet-lan{position:fixed;top:0;width:44px;height:78px;z-index:2147483000;pointer-events:none;transform-origin:50% 0;animation:tet-sway 3.6s ease-in-out infinite alternate}
-.tet-lan.l{left:max(6px,calc(50% - 195px))}.tet-lan.r{right:max(6px,calc(50% - 195px));animation-delay:-1.8s}
-.tet-lan i{position:absolute;left:50%;top:0;width:2px;height:16px;margin-left:-1px;background:#d4a017}
-.tet-lan b{position:absolute;left:4px;right:4px;top:16px;height:44px;border-radius:50%;background:radial-gradient(ellipse at 38% 30%,#ff5a4a,#c8102e 60%,#7d0016);box-shadow:0 0 14px rgba(255,80,60,.55),inset 0 0 0 2px rgba(255,214,107,.35)}
-.tet-lan b::before,.tet-lan b::after{content:"";position:absolute;left:30%;right:30%;height:6px;background:#d4a017;border-radius:2px}
-.tet-lan b::before{top:-3px}.tet-lan b::after{bottom:-3px}
-.tet-lan u{position:absolute;left:50%;top:62px;width:2px;height:14px;margin-left:-1px;background:#ffd23f;box-shadow:-3px 4px 0 #ffd23f,3px 4px 0 #ffd23f;text-decoration:none}
-@keyframes tet-sway{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
-@media (prefers-reduced-motion:reduce){.tet-lan{animation:none}}
+html[data-theme=tet] .homesnow::before,html[data-theme=tet] .homesnow::after,html[data-theme=tet] .snowfx::before,html[data-theme=tet] .snowfx::after{display:none!important}
+html[data-theme=tet] .homesnow,html[data-theme=tet] .snowfx{animation:tet-host 1ms}
+@keyframes tet-host{from{outline-color:transparent}to{outline-color:transparent}}
+html[data-theme=tet] img.lgx{content:url(/logo-tet.svg)}
+.tet-p{position:absolute;top:-24px;pointer-events:none;will-change:transform;animation:tet-fall linear infinite}
+.tet-p b{display:block;width:100%;height:100%;background:center/contain no-repeat;animation:tet-flutter ease-in-out infinite alternate}
+.tet-p.c0 b{background-image:${petal('#ffd3df', '#ff9dba', '#e8487a')}}
+.tet-p.c1 b{background-image:${petal('#ffb6cb', '#ff7fa6', '#d9336a')}}
+.tet-p.c2 b{background-image:${petal('#ffeaf0', '#ffc2d3', '#f0769b')}}
+@keyframes tet-fall{to{transform:translate3d(var(--dx),var(--fall),0)}}
+@keyframes tet-flutter{from{transform:translate3d(calc(var(--sw)*-1),0,0) rotate(var(--r0)) rotateX(10deg) rotateY(-25deg)}to{transform:translate3d(var(--sw),0,0) rotate(var(--r1)) rotateX(55deg) rotateY(40deg)}}
 `;
-let on = false, lans = null, cv = null, g = null, ps = [], raf = 0, style = null;
+const PETALS = 22, TAIL = 6,GOLD = ['#ffe9a8', '#ffd45e', '#ffbf2e', '#ffcb45'];
+const MAX_BURSTS = 4; // chạm liên tục thì bỏ quả cũ nhất, máy yếu không bị giật
+let on = false, cv = null, g = null, bursts = [], raf = 0, last = 0, style = null, down = null;
 
 const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+/* ---- cánh đào ---- */
+function fill(host) {
+  if (!on || reduced() || host.querySelector('.tet-p')) return;
+  const h = (host.clientHeight || innerHeight) + 60;
+  for (let i = 0; i < PETALS; i++) {
+    const p = document.createElement('i'), size = rnd(9, 19), dur = rnd(10, 19), dx = rnd(-70, 30);
+    p.className = `tet-p c${i % 3}`;
+    p.style.cssText = `left:${((i + Math.random()) / PETALS) * 108}%;width:${size}px;height:${size}px;opacity:${rnd(.65, .95).toFixed(2)};animation-duration:${dur.toFixed(1)}s;animation-delay:-${rnd(0, dur).toFixed(1)}s;--fall:${h}px;--dx:${dx.toFixed(0)}px`;
+    const r = rnd(0, 360);
+    p.innerHTML = `<b style="animation-duration:${rnd(1.8, 3.4).toFixed(1)}s;animation-delay:-${rnd(0, 3).toFixed(1)}s;--sw:${rnd(8, 22).toFixed(0)}px;--r0:${r.toFixed(0)}deg;--r1:${(r + rnd(60, 150)).toFixed(0)}deg"></b>`;
+    host.appendChild(p);
+  }
+}
+// trang chủ của app quản lý được dựng lại mỗi khi đổi trang: host vừa hiện ra thì animation tet-host báo để rải cánh đào
+const onHost = (e) => { if (e.animationName === 'tet-host') fill(e.target); };
+
+/* ---- pháo hoa ---- */
+function burst(x, y) {
+  if (reduced() || !cv) return;
+  const R = Math.min(190, innerWidth * .44), ps = [];
+  const add = (n, v0, v1, m0, m1) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rnd(-.06, .06), v = R * rnd(v0, v1);
+      ps.push({ c: Math.cos(a) * v, s: Math.sin(a) * v, max: rnd(m0, m1), k: GOLD[(Math.random() * GOLD.length) | 0], w: rnd(1.1, 2) });
+    }
+  };
+  add(46, .9, 1.05, 2600, 3300); add(28, .5, .72, 2200, 2900); add(12, .18, .34, 1700, 2300);
+  bursts.push({ x, y, t: 0, ps });
+  if (bursts.length > MAX_BURSTS) bursts.shift();
+  if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+}
+// vị trí hạt theo thời gian: bung nhanh rồi chậm dần, sau đó rủ xuống như liễu
+const ease = (t) => 1 - Math.exp(-t / 560);
+const drop = (t) => 24 * Math.pow(t / 1000, 2);
 
 function frame(now) {
-  const dt = Math.min(40, now - (frame.t || now)); frame.t = now;
-  g.clearRect(0, 0, cv.width, cv.height);
+  const dt = Math.min(40, now - last); last = now;
   const s = cv.width / innerWidth;
-  for (let i = ps.length - 1; i >= 0; i--) {
-    const p = ps[i]; p.life += dt;
-    if (p.life > p.max) { ps.splice(i, 1); continue; }
-    p.vx *= .992; p.vy += .16 * (dt / 16);
-    p.x += p.vx * (dt / 16); p.y += p.vy * (dt / 16); p.a += p.va * (dt / 16);
-    g.save(); g.globalAlpha = Math.min(1, (p.max - p.life) / 400);
-    g.translate(p.x * s, p.y * s); g.rotate(p.a); g.scale(s, s);
-    if (p.petal) { g.fillStyle = p.c; g.beginPath(); g.ellipse(0, 0, p.r, p.r * .6, 0, 0, 7); g.fill(); }
-    else {
-      g.fillStyle = '#f7931e'; g.beginPath(); g.arc(0, 0, p.r, 0, 7); g.fill();
-      g.fillStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.arc(-p.r * .3, -p.r * .3, p.r * .32, 0, 7); g.fill();
-      g.fillStyle = '#3f9b3a'; g.beginPath(); g.ellipse(0, -p.r, p.r * .5, p.r * .22, -.5, 0, 7); g.fill();
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(s, 0, 0, s, 0, 0);
+  g.lineCap = 'round';
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const b = bursts[i]; b.t += dt; let live = false;
+    if (b.t < 260) { // chớp sáng lúc nổ
+      const k = b.t / 260, r = 12 + 46 * k, f = g.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);
+      f.addColorStop(0, 'rgba(255,240,190,.75)'); f.addColorStop(1, 'rgba(255,200,70,0)');
+      g.globalAlpha = 1 - k; g.fillStyle = f; g.beginPath(); g.arc(b.x, b.y, r, 0, 7); g.fill();
     }
-    g.restore();
+    for (const p of b.ps) {
+      if (b.t > p.max) continue; live = true;
+      const at = (t) => [b.x + p.c * ease(t), b.y + p.s * ease(t) + drop(t)];
+      const [x, y] = at(b.t), tail = 200 + b.t * .22;
+      const left = 1 - b.t / p.max, a = Math.min(1, left * 2.2) * (left < .35 ? rnd(.45, 1) : 1); // gần tắt thì lấp lánh
+      g.strokeStyle = p.k; g.lineWidth = p.w;
+      // đuôi chia nhiều đoạn cho cong mượt, càng xa đầu hạt càng mờ
+      for (let q = 0, px = x, py = y; q < TAIL; q++) {
+        const [nx, ny] = at(Math.max(0, b.t - tail * (q + 1) / TAIL));
+        g.globalAlpha = a * .8 * (1 - q / TAIL); g.beginPath(); g.moveTo(px, py); g.lineTo(nx, ny); g.stroke(); px = nx; py = ny;
+      }
+      g.globalAlpha = a; g.fillStyle = '#fff3c4'; g.beginPath(); g.arc(x, y, p.w * .8, 0, 7); g.fill();
+    }
+    if (!live) bursts.splice(i, 1);
   }
-  raf = ps.length ? requestAnimationFrame(frame) : (frame.t = 0, 0);
+  g.globalAlpha = 1;
+  raf = bursts.length ? requestAnimationFrame(frame) : 0;
 }
 
-// bấm vào đâu, cây quất phun quả ra từ đó (kèm vài cánh mai)
-function spray(x, y) {
-  if (reduced() || !cv) return;
-  const rnd = (a, b) => a + Math.random() * (b - a);
-  for (let i = 0; i < 16; i++) {
-    const a = -Math.PI / 2 + rnd(-.9, .9), v = rnd(5, 10);
-    ps.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, va: rnd(-.2, .2), a: 0, r: rnd(5, 8), life: 0, max: rnd(1100, 1800) });
-  }
-  for (let i = 0; i < 8; i++) {
-    const a = -Math.PI / 2 + rnd(-1.2, 1.2), v = rnd(3, 7);
-    ps.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, va: rnd(-.3, .3), a: 0, r: rnd(3, 5), life: 0, max: rnd(1200, 2000), petal: 1, c: Math.random() < .5 ? '#ffd23f' : '#ffb3c7' });
-  }
-  if (!raf) raf = requestAnimationFrame(frame);
-}
-const tap = (e) => { if (!e.target.closest || !e.target.closest('input,textarea,select')) spray(e.clientX, e.clientY); };
+// chỉ tính là chạm khi nhấc tay gần chỗ đặt tay và không giữ lâu; vuốt, cuộn trang thì không bắn. Không chặn sự kiện nên nút vẫn bấm bình thường
+const onDown = (e) => { down = e.isPrimary && !(e.button > 0) ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null; };
+const onUp = (e) => {
+  const d = down; down = null;
+  if (!d || d.id !== e.pointerId || performance.now() - d.t > 600 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) return;
+  if (e.target.closest && e.target.closest('input,textarea,select')) return;
+  burst(e.clientX, e.clientY);
+};
+const onCancel = () => { down = null; };
 const fit = () => { if (!cv) return; const d = Math.min(2, devicePixelRatio || 1); cv.width = innerWidth * d; cv.height = innerHeight * d; };
+const EVENTS = [['pointerdown', onDown], ['pointerup', onUp], ['pointercancel', onCancel], ['animationstart', onHost]];
 
 function start() {
   if (on) return; on = true;
   style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
-  lans = document.createElement('div'); lans.setAttribute('aria-hidden', 'true');
-  lans.innerHTML = '<div class="tet-lan l"><i></i><b></b><u></u></div><div class="tet-lan r"><i></i><b></b><u></u></div>';
-  document.body.appendChild(lans);
   cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true');
   cv.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483001';
   document.body.appendChild(cv); g = cv.getContext('2d'); fit();
-  addEventListener('resize', fit); addEventListener('pointerdown', tap, true);
+  addEventListener('resize', fit); EVENTS.forEach(([t, f]) => addEventListener(t, f, true));
 }
 function stop() {
   if (!on) return; on = false;
-  removeEventListener('resize', fit); removeEventListener('pointerdown', tap, true);
-  cancelAnimationFrame(raf); raf = 0; ps = [];
-  [style, lans, cv].forEach((n) => n && n.remove()); style = lans = cv = g = null;
+  removeEventListener('resize', fit); EVENTS.forEach(([t, f]) => removeEventListener(t, f, true));
+  cancelAnimationFrame(raf); raf = 0; bursts = []; down = null;
+  document.querySelectorAll('.tet-p').forEach((n) => n.remove());
+  [style, cv].forEach((n) => n && n.remove()); style = cv = g = null;
 }
 const sync = () => (document.documentElement.dataset.theme === 'tet' ? start() : stop());
 
 export function initTet() {
   if (typeof document === 'undefined' || initTet.done) return; initTet.done = true;
-  const go = () => { sync(); addEventListener('coong-theme', sync); };
+  // theo dõi thẳng data-theme: app quản lý gán theme sau khi file này chạy mà không báo sự kiện coong-theme
+  const go = () => { sync(); new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); };
   document.body ? go() : addEventListener('DOMContentLoaded', go);
 }
 initTet();

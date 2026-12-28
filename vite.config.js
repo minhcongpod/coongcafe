@@ -16,7 +16,7 @@ const buildId = () => ({
 // firebase.json cho /v/** được nhớ 1 năm: mở lại app không phải hỏi lại máy chủ từng ảnh; đổi ảnh thì mã đổi nên máy tải bản mới.
 // Đường dẫn ghép lúc chạy (/${id}.webp) đi qua hàm pub() đọc bảng window.__V gắn vào đầu trang.
 // File gốc /tên vẫn giữ (manifest, icon và bản cũ còn mở dùng), vẫn không nhớ như trước.
-const VERSIONED = /\.(webp|svg|mp3)$/;
+const VERSIONED = /\.(webp|svg|mp3|m4a)$/;
 const assetVersions = () => {
   let map = {};
   const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

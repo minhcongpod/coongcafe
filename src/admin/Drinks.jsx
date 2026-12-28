@@ -160,10 +160,12 @@ export const DrinkHome = forwardRef(function DrinkHome({ items, count, unread, o
   const [music, setMusic] = useState(() => { try { return localStorage.getItem('coong-music') !== '0'; } catch (e) { return true; } });
   const audioRef = useRef(null), musicRef = useRef(music);
   musicRef.current = music;
-  /* nhạc nền Giáng sinh: chỉ phát được sau lần chạm đầu tiên, tạm dừng khi rời tab */
+  /* nhạc nền theo theme [file, âm lượng], như app khách: chỉ phát được sau lần chạm đầu tiên, tạm dừng khi rời tab */
   useEffect(() => {
-    const a = new Audio('/xmas.mp3'); a.loop = true; a.volume = 0.175; a.preload = 'none'; audioRef.current = a;
-    const themed = () => document.documentElement.dataset.theme === 'xmas';
+    const SONGS = { xmas: ['/xmas.mp3', 0.175], tet: ['/tet.m4a', 0.35] };
+    const a = new Audio(); a.loop = true; a.preload = 'none'; audioRef.current = a;
+    let cur = '';
+    const themed = () => { const t = document.documentElement.dataset.theme, s = SONGS[t]; if (s && cur !== t) { cur = t; a.src = s[0]; a.volume = s[1]; } return !!s; };
     const play = () => { if (musicRef.current && themed() && !document.hidden) a.play().catch(() => {}); };
     const onTheme = () => { if (themed()) play(); else a.pause(); };
     addEventListener('coong-theme', onTheme);
