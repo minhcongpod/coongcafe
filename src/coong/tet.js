@@ -105,6 +105,7 @@ function burst(x0, y0) {
   if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
 }
 /* ---- tiếng pháo: rít lúc bay lên, tới đỉnh thì nổ. Nút loa đang tắt thì im ---- */
+const TO = .5; // âm lượng chung của tiếng pháo (1 là nguyên bản)
 let ac = null, tieng = null; // tieng: { rit, no } đã giải mã sẵn
 const loaBat = () => { try { return localStorage.getItem('coong-music') !== '0'; } catch (e) { return true; } };
 // tải và giải mã trước khi có lần chạm nào, để quả pháo đầu tiên đã có tiếng
@@ -117,7 +118,7 @@ function taiTieng() {
 function keu(k, rate, vol) {
   if (!ac || ac.state !== 'running' || !tieng || !tieng[k] || !loaBat()) return;
   const n = ac.createBufferSource(), v = ac.createGain();
-  n.buffer = tieng[k]; n.playbackRate.value = rate; v.gain.value = vol; n.connect(v).connect(ac.destination); n.start();
+  n.buffer = tieng[k]; n.playbackRate.value = rate; v.gain.value = vol * TO; n.connect(v).connect(ac.destination); n.start();
 }
 // điện thoại chỉ cho mở tiếng ngay trong lần chạm, nên mở lúc bắn. rise: số ms quả pháo bay, tiếng rít dài đúng chừng đó
 function ban(rise) {
