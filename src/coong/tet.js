@@ -1,4 +1,4 @@
-// Theme Tết: hoa mai và đồng tiền vàng rơi ở trang chủ và trang chi tiết mọi món, mỗi lần chạm màn hình bắn một quả pháo bông vàng nhỏ: bay vút lên từ chỗ chạm rồi nổ, lúc nổ có tiếng.
+// Theme Tết: hoa mai và đồng tiền vàng rơi ở trang chủ và trang chi tiết mọi món, mỗi lần chạm màn hình bắn một quả pháo bông vàng nhỏ: bay vút lên từ chỗ chạm rồi nổ, có tiếng rít và tiếng nổ.
 // Chỉ chạy khi html[data-theme=tet]; đổi theme là tự gỡ. Dùng chung cho app khách và app quản lý.
 // mo: độ nhoè, vẽ sẵn trong hình nên máy không phải tính lại khi rơi
 const svg = (x) => (mo) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='-3 -3 30 30'>${mo ? `<filter id='m' x='-.3' y='-.3' width='1.600' height='1.600'><feGaussianBlur stdDeviation='${mo}'/></filter><g filter='url(#m)'>${x}</g>` : x}</svg>`)}")`;
@@ -99,46 +99,35 @@ function burst(x0, y0) {
     }
   };
   add(k.n[0], .88, 1.05, 1200, 1600); add(k.n[1], .4, .62, 1000, 1400);
-  moTieng();
+  ban(k.rise);
   bursts.push({ x, y, x0, y0, R, rise: k.rise, t: -k.rise, ps });
   if (bursts.length > MAX_BURSTS) bursts.shift();
   if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
 }
-/* ---- tiếng nổ ---- */
-// tự tạo bằng Web Audio nên không phải tải file: một tiếng "bùm" trầm rồi lách tách nhỏ dần. Nút loa đang tắt thì im.
-let ac = null, noise = null;
+/* ---- tiếng pháo: rít lúc bay lên, tới đỉnh thì nổ. Nút loa đang tắt thì im ---- */
+let ac = null, tieng = null; // tieng: { rit, no } đã giải mã sẵn
 const loaBat = () => { try { return localStorage.getItem('coong-music') !== '0'; } catch (e) { return true; } };
-// điện thoại chỉ cho mở tiếng ngay trong lần chạm, nên mở lúc bắn; lúc nổ (sau đó 0,6 đến 0,9 giây) mới kêu
-function moTieng() {
+// tải và giải mã trước khi có lần chạm nào, để quả pháo đầu tiên đã có tiếng
+function taiTieng() {
+  const Off = window.OfflineAudioContext; if (tieng || !window.AudioContext || !Off || !loaBat() || reduced()) return;
+  const t = tieng = {}, o = new Off(2, 1, 44100);
+  const lay = (k, u) => fetch(u).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => o.decodeAudioData(b)).then((b) => { t[k] = b; }).catch(() => { if (tieng === t) tieng = null; }); // lỗi mạng thì lần chạm sau tải lại
+  lay('rit', '/phao-rit.m4a'); lay('no', '/phao-no.m4a');
+}
+function keu(k, rate, vol) {
+  if (!ac || ac.state !== 'running' || !tieng || !tieng[k] || !loaBat()) return;
+  const n = ac.createBufferSource(), v = ac.createGain();
+  n.buffer = tieng[k]; n.playbackRate.value = rate; v.gain.value = vol; n.connect(v).connect(ac.destination); n.start();
+}
+// điện thoại chỉ cho mở tiếng ngay trong lần chạm, nên mở lúc bắn. rise: số ms quả pháo bay, tiếng rít dài đúng chừng đó
+function ban(rise) {
   if (!loaBat() || !window.AudioContext) return;
-  if (!ac) {
-    ac = new AudioContext();
-    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
-    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  }
-  if (ac.state !== 'running') ac.resume().catch(() => {});
+  taiTieng(); if (!ac) ac = new AudioContext();
+  const t0 = performance.now(), rit = () => { if (performance.now() - t0 < 250) keu('rit', 950 / rise, 1); };
+  if (ac.state === 'running') rit(); else ac.resume().then(rit).catch(() => {});
 }
-function no(b) {
-  if (!ac || ac.state !== 'running' || !loaBat()) return;
-  const t = ac.currentTime, to = b.R > 75, vol = to ? .5 : .3, out = ac.createGain();
-  out.gain.value = vol; out.connect(ac.destination);
-  const ong = (type, f, len, peak) => { // một luồng ồ qua bộ lọc, tắt dần trong len giây
-    const n = ac.createBufferSource(), l = ac.createBiquadFilter(), v = ac.createGain();
-    n.buffer = noise; n.loop = true; l.type = type; l.frequency.setValueAtTime(f, t);
-    v.gain.setValueAtTime(peak, t); v.gain.exponentialRampToValueAtTime(.001, t + len);
-    n.connect(l).connect(v).connect(out); n.start(t, Math.random() * .5); n.stop(t + len); return l;
-  };
-  ong('lowpass', to ? 900 : 1300, to ? .7 : .45, .9).frequency.exponentialRampToValueAtTime(120, t + (to ? .7 : .45));
-  const o = ac.createOscillator(), og = ac.createGain(); // phần trầm
-  o.frequency.setValueAtTime(to ? 120 : 160, t); o.frequency.exponentialRampToValueAtTime(45, t + .25);
-  og.gain.setValueAtTime(.8, t); og.gain.exponentialRampToValueAtTime(.001, t + .35); o.connect(og).connect(out); o.start(t); o.stop(t + .35);
-  const h = ac.createBiquadFilter(); h.type = 'highpass'; h.frequency.value = 3000; h.connect(out); // lách tách
-  for (let i = 0; i < (to ? 22 : 12); i++) {
-    const k = t + .15 + Math.random() * (to ? 1.1 : .7), n = ac.createBufferSource(), v = ac.createGain();
-    n.buffer = noise; v.gain.setValueAtTime(rnd(.08, .25) * (1 - (k - t) / 1.6), k); v.gain.exponentialRampToValueAtTime(.001, k + .03);
-    n.connect(v).connect(h); n.start(k, Math.random() * .9, .03);
-  }
-}
+// quả to kêu nguyên tiếng, quả nhỏ kêu cao và nhẹ hơn
+const no = (b) => (b.R > 75 ? keu('no', 1, 1) : keu('no', rnd(1.15, 1.3), .7));
 // vị trí hạt theo thời gian: bung nhanh rồi chậm dần, sau đó rủ xuống như liễu
 const ease = (t) => 1 - Math.exp(-t / 380);
 const drop = (t) => 16 * Math.pow(t / 1000, 2);
@@ -208,13 +197,14 @@ function start() {
   cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true');
   cv.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483001';
   document.body.appendChild(cv); g = cv.getContext('2d'); fit();
+  taiTieng();
   addEventListener('resize', fit); EVENTS.forEach(([t, f]) => addEventListener(t, f, true));
 }
 function stop() {
   if (!on) return; on = false;
   removeEventListener('resize', fit); EVENTS.forEach(([t, f]) => removeEventListener(t, f, true));
   cancelAnimationFrame(raf); raf = 0; bursts = []; lan = 0; down = null; placeNav = null;
-  if (ac) { ac.close().catch(() => {}); ac = noise = null; }
+  if (ac) { ac.close().catch(() => {}); ac = null; }
   document.querySelectorAll('.tet-p,.tet-back,.tet-nav').forEach((n) => n.remove());
   [style, cv].forEach((n) => n && n.remove()); style = cv = g = null;
 }
