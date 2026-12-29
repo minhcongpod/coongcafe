@@ -1,4 +1,4 @@
-// Theme Tết: hoa mai và đồng tiền vàng rơi ở trang chủ và trang chi tiết mọi món, mỗi lần chạm màn hình bắn một quả pháo bông vàng nhỏ: bay vút lên từ chỗ chạm rồi nổ.
+// Theme Tết: hoa mai và đồng tiền vàng rơi ở trang chủ và trang chi tiết mọi món, mỗi lần chạm màn hình bắn một quả pháo bông vàng nhỏ: bay vút lên từ chỗ chạm rồi nổ, lúc nổ có tiếng.
 // Chỉ chạy khi html[data-theme=tet]; đổi theme là tự gỡ. Dùng chung cho app khách và app quản lý.
 // mo: độ nhoè, vẽ sẵn trong hình nên máy không phải tính lại khi rơi
 const svg = (x) => (mo) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='-3 -3 30 30'>${mo ? `<filter id='m' x='-.3' y='-.3' width='1.600' height='1.600'><feGaussianBlur stdDeviation='${mo}'/></filter><g filter='url(#m)'>${x}</g>` : x}</svg>`)}")`;
@@ -99,9 +99,45 @@ function burst(x0, y0) {
     }
   };
   add(k.n[0], .88, 1.05, 1200, 1600); add(k.n[1], .4, .62, 1000, 1400);
-  bursts.push({ x, y, x0, y0, rise: k.rise, t: -k.rise, ps });
+  moTieng();
+  bursts.push({ x, y, x0, y0, R, rise: k.rise, t: -k.rise, ps });
   if (bursts.length > MAX_BURSTS) bursts.shift();
   if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+}
+/* ---- tiếng nổ ---- */
+// tự tạo bằng Web Audio nên không phải tải file: một tiếng "bùm" trầm rồi lách tách nhỏ dần. Nút loa đang tắt thì im.
+let ac = null, noise = null;
+const loaBat = () => { try { return localStorage.getItem('coong-music') !== '0'; } catch (e) { return true; } };
+// điện thoại chỉ cho mở tiếng ngay trong lần chạm, nên mở lúc bắn; lúc nổ (sau đó 0,6 đến 0,9 giây) mới kêu
+function moTieng() {
+  if (!loaBat() || !window.AudioContext) return;
+  if (!ac) {
+    ac = new AudioContext();
+    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ac.state !== 'running') ac.resume().catch(() => {});
+}
+function no(b) {
+  if (!ac || ac.state !== 'running' || !loaBat()) return;
+  const t = ac.currentTime, to = b.R > 75, vol = to ? .5 : .3, out = ac.createGain();
+  out.gain.value = vol; out.connect(ac.destination);
+  const ong = (type, f, len, peak) => { // một luồng ồ qua bộ lọc, tắt dần trong len giây
+    const n = ac.createBufferSource(), l = ac.createBiquadFilter(), v = ac.createGain();
+    n.buffer = noise; n.loop = true; l.type = type; l.frequency.setValueAtTime(f, t);
+    v.gain.setValueAtTime(peak, t); v.gain.exponentialRampToValueAtTime(.001, t + len);
+    n.connect(l).connect(v).connect(out); n.start(t, Math.random() * .5); n.stop(t + len); return l;
+  };
+  ong('lowpass', to ? 900 : 1300, to ? .7 : .45, .9).frequency.exponentialRampToValueAtTime(120, t + (to ? .7 : .45));
+  const o = ac.createOscillator(), og = ac.createGain(); // phần trầm
+  o.frequency.setValueAtTime(to ? 120 : 160, t); o.frequency.exponentialRampToValueAtTime(45, t + .25);
+  og.gain.setValueAtTime(.8, t); og.gain.exponentialRampToValueAtTime(.001, t + .35); o.connect(og).connect(out); o.start(t); o.stop(t + .35);
+  const h = ac.createBiquadFilter(); h.type = 'highpass'; h.frequency.value = 3000; h.connect(out); // lách tách
+  for (let i = 0; i < (to ? 22 : 12); i++) {
+    const k = t + .15 + Math.random() * (to ? 1.1 : .7), n = ac.createBufferSource(), v = ac.createGain();
+    n.buffer = noise; v.gain.setValueAtTime(rnd(.08, .25) * (1 - (k - t) / 1.6), k); v.gain.exponentialRampToValueAtTime(.001, k + .03);
+    n.connect(v).connect(h); n.start(k, Math.random() * .9, .03);
+  }
 }
 // vị trí hạt theo thời gian: bung nhanh rồi chậm dần, sau đó rủ xuống như liễu
 const ease = (t) => 1 - Math.exp(-t / 380);
@@ -129,6 +165,7 @@ function frame(now) {
   for (let i = bursts.length - 1; i >= 0; i--) {
     const b = bursts[i]; b.t += dt; let live = false;
     if (b.t < 0) { rocket(b); continue; }
+    if (!b.keu) { b.keu = true; no(b); }
     if (b.t < 260) { // chớp sáng lúc nổ
       const k = b.t / 260, r = 6 + 20 * k, f = g.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);
       f.addColorStop(0, 'rgba(255,240,190,.75)'); f.addColorStop(1, 'rgba(255,200,70,0)');
@@ -177,6 +214,7 @@ function stop() {
   if (!on) return; on = false;
   removeEventListener('resize', fit); EVENTS.forEach(([t, f]) => removeEventListener(t, f, true));
   cancelAnimationFrame(raf); raf = 0; bursts = []; lan = 0; down = null; placeNav = null;
+  if (ac) { ac.close().catch(() => {}); ac = noise = null; }
   document.querySelectorAll('.tet-p,.tet-back,.tet-nav').forEach((n) => n.remove());
   [style, cv].forEach((n) => n && n.remove()); style = cv = g = null;
 }
