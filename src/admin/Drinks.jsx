@@ -160,38 +160,69 @@ export const DrinkHome = forwardRef(function DrinkHome({ items, count, unread, o
   const [music, setMusic] = useState(() => { try { return localStorage.getItem('coong-music') !== '0'; } catch (e) { return true; } });
   const audioRef = useRef(null), musicRef = useRef(music);
   musicRef.current = music;
-  /* nhạc nền theo theme [file, âm lượng], như app khách: chỉ phát được sau lần chạm đầu tiên, tạm dừng khi rời tab */
+  /* nhạc nền theo theme [file, âm lượng, số ms to dần lúc bắt đầu], như app khách: chỉ phát được sau lần chạm đầu tiên, tạm dừng khi rời tab */
   useEffect(() => {
-    const SONGS = { xmas: ['/xmas.mp3', 0.175], tet: ['/tet.m4a', 0.35] };
-    const a = new Audio(); a.loop = true; a.preload = 'none'; audioRef.current = a;
+    const SONGS = { xmas: ['/xmas.mp3', 0.175, 0], tet: ['/tet.m4a', 0.35, 500] };
+    const a = new Audio(); a.loop = true; a.preload = 'none';
     let cur = '';
     const themed = () => { const t = document.documentElement.dataset.theme, s = SONGS[t]; if (s && cur !== t) { cur = t; a.src = s[0]; a.volume = s[1]; } return !!s; };
-    const play = () => { if (musicRef.current && themed() && !document.hidden) a.play().catch(() => {}); };
-    const onTheme = () => { if (themed()) play(); else a.pause(); };
+    /* phát một bài: bài có ghi ms thì to dần trong chừng đó rồi mới tới âm lượng đã đặt.
+       iPhone khoá volume của thẻ audio (đặt xong tự về 1), nên ở đó cho tiếng đi qua một GainNode rồi tăng dần ở đấy; bộ này chỉ mở được trong một lần chạm (tap).
+       Mở không được thì vẫn phát bình thường, chỉ là không to dần. */
+    const probe = new Audio(); probe.volume = .5;   /* iPhone trả lại 1 sau một nhịp, nên đọc lúc phát chứ không đọc ngay */
+    let run = 0, live = false, ctx = null, gain = null;
+    const ramp = (id, set, to, ms) => {
+      const c0 = a.currentTime, w0 = performance.now(); let t0 = w0;   /* đếm từ lúc bài thật sự chạy, máy chậm vài nhịp thì đoạn to dần không bị mất */
+      const step = () => { if (id !== run) return clearInterval(iv); const now = performance.now(); if (a.currentTime === c0 && now - w0 < 1000) t0 = now; const k = Math.min(1, (now - t0) / ms); set(Math.max(.01, k * k) * to); if (k === 1) clearInterval(iv); };
+      const iv = setInterval(step, 16); step();
+    };
+    const start = tap => {
+      if (live && !a.paused) { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); return; }
+      const id = ++run, [, vol, ms] = SONGS[cur], locked = probe.volume !== .5;
+      live = false; a.muted = false;
+      const setG = v => { gain.gain.value = v; };
+      let ready = null;
+      if (!locked) a.volume = ms ? .01 : vol;
+      else if (gain) { setG(ms ? 0 : 1); ctx.resume().catch(() => {}); }
+      else if (ms && tap && window.AudioContext) {
+        a.muted = true;   /* im trong lúc nối, để không lọt tiếng to ra trước */
+        if (!ctx) ctx = new AudioContext();
+        ready = Promise.race([ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 400))]);
+      }
+      a.play().then(() => ready).then(() => {
+        if (id !== run) return; live = true;
+        if (ready && !gain && ctx.state === 'running') {
+          if (navigator.audioSession) navigator.audioSession.type = 'playback';   /* vẫn nghe được khi máy gạt im lặng, như thẻ audio thường */
+          gain = ctx.createGain(); setG(0); ctx.createMediaElementSource(a).connect(gain).connect(ctx.destination);
+        }
+        a.muted = false;
+        if (!ms) return;
+        if (!locked) ramp(id, v => { a.volume = v; }, vol, ms); else if (gain) ramp(id, setG, 1, ms);
+      }).catch(() => { if (id === run) a.muted = false; });
+    };
+    const stop = () => { run++; live = false; a.pause(); };
+    const play = (tap) => { if (musicRef.current && themed() && !document.hidden) start(tap === true); };
+    audioRef.current = { play, stop };
+    const onTheme = () => { if (themed()) play(); else stop(); };
     addEventListener('coong-theme', onTheme);
     // tải sẵn cả bài để lần chạm đầu tiên là nghe thấy liền (như app khách)
     let blobUrl = '';
     if (musicRef.current && themed()) {
       const t = cur;
-      fetch(SONGS[t][0]).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { if (audioRef.current === a && cur === t && a.paused && !a.currentTime) { blobUrl = URL.createObjectURL(b); a.preload = 'auto'; a.src = blobUrl; a.load(); } }).catch(() => {});
+      fetch(SONGS[t][0]).then((r) => (r.ok ? r.blob() : Promise.reject())).then((b) => { if (audioRef.current && cur === t && a.paused && !a.currentTime) { blobUrl = URL.createObjectURL(b); a.preload = 'auto'; a.src = blobUrl; a.load(); } }).catch(() => {});
     }
-    // trình duyệt chỉ cho phát sau thao tác thật của người dùng (và thao tác đầu có thể trượt): thử lại ở mỗi thao tác cho tới khi phát được
-    let started = false;
-    const EV = ['pointerup', 'click', 'touchend', 'keydown'];
-    const unlock = () => {
-      if (started || !musicRef.current || !themed() || document.hidden) return;
-      a.play().then(() => { started = true; EV.forEach((t) => removeEventListener(t, unlock, true)); }).catch(() => {});
-    };
-    EV.forEach((t) => addEventListener(t, unlock, true));
-    unlock();
-    const vis = () => (document.hidden ? a.pause() : play());
+    // trình duyệt chỉ cho phát sau thao tác thật của người dùng (và thao tác đầu có thể trượt): thử lại ở mỗi thao tác khi nhạc chưa phát
+    const EV = ['pointerup', 'click', 'touchend', 'keydown'], onTap = () => play(true);
+    EV.forEach((t) => addEventListener(t, onTap, true));
+    play();
+    const vis = () => (document.hidden ? stop() : play());
     document.addEventListener('visibilitychange', vis);
-    return () => { EV.forEach((t) => removeEventListener(t, unlock, true)); removeEventListener('coong-theme', onTheme); document.removeEventListener('visibilitychange', vis); a.pause(); audioRef.current = null; if (blobUrl) URL.revokeObjectURL(blobUrl); };
+    return () => { EV.forEach((t) => removeEventListener(t, onTap, true)); removeEventListener('coong-theme', onTheme); document.removeEventListener('visibilitychange', vis); stop(); audioRef.current = null; if (ctx) ctx.close().catch(() => {}); if (blobUrl) URL.revokeObjectURL(blobUrl); };
   }, []);
   const toggleMusic = () => {
-    const on = !music; setMusic(on);
+    const on = !music; musicRef.current = on; setMusic(on);
     try { localStorage.setItem('coong-music', on ? '1' : '0'); } catch (e) {}
-    const a = audioRef.current; if (a) { if (on) a.play().catch(() => {}); else a.pause(); }
+    const a = audioRef.current; if (a) { if (on) a.play(true); else a.stop(); }
   };
   const st = useRef({ pos: START, target: START, vel: 0, raf: 0, drag: null, busy: false });
   const wrap = (o) => { o = ((o % N) + N) % N; return o >= N / 2 ? o - N : o; };
