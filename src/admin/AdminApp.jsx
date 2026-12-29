@@ -61,10 +61,24 @@ export default function AdminApp() {
 }
 
 // Màn chờ lúc mở app: ảnh nền và logo như splash app khách
+// Theme Tết: con dê lật rồi thành logo (src/coong/splash-de.js, chèn sẵn trong admin.html)
+const deLeft = () => (document.documentElement.dataset.theme === 'tet' && window.coongDe ? window.coongDe.left() : 0);
+// true khi con dê đã chạy xong (theme khác: true ngay)
+function useDeDone() {
+  const [done, setDone] = useState(() => !deLeft());
+  useEffect(() => {
+    if (done) return;
+    const t = setTimeout(() => setDone(true), deLeft());
+    return () => clearTimeout(t);
+  }, [done]);
+  return done;
+}
 function Splash({ out }) {
+  const de = useRef(null);
+  useLayoutEffect(() => (window.coongDe && document.documentElement.dataset.theme === 'tet' ? window.coongDe.mount(de.current) : undefined), []);
   return (
     <div className={`a-splash${out ? ' out' : ''}`} role="img" aria-label="Coong Admin">
-      <><svg className="a-slogo lgd" viewBox="0 0 91.42 35.78"><path fill="currentColor" d={LOGO_PATH} /></svg><img className="a-slogo lgx" src="/logo.svg" alt="Coong" draggable="false" style={{ objectFit: 'contain' }} /></>
+      <><div className="a-slogo a-sde" ref={de} /><svg className="a-slogo lgd" viewBox="0 0 91.42 35.78"><path fill="currentColor" d={LOGO_PATH} /></svg><img className="a-slogo lgx" src="/logo.svg" alt="Coong" draggable="false" style={{ objectFit: 'contain' }} /></>
     </div>
   );
 }
@@ -80,6 +94,7 @@ const normPhone = (v) => { let d = (v || '').replace(/\D/g, ''); if (d.startsWit
 function Gate() {
   const [stage, setStage] = useState('loading'); // loading | error | locked | ready
   const [errorText, setErrorText] = useState('');
+  const deDone = useDeDone();
   const [uid, setUid] = useState(null);
   const [shopPhone, setShopPhone] = useState(null); // SĐT chủ quán
   const [device, setDevice] = useState(undefined);
@@ -163,7 +178,7 @@ function Gate() {
     else await unlockDevice(uid, who ? who.phone : branch.ownerPhone, pin);
   };
 
-  if (stage === 'loading') return <Splash />;
+  if (stage === 'loading' || (stage === 'locked' && !deDone)) return <Splash />;
   if (stage === 'error') {
     return (
       <Center>
@@ -341,7 +356,8 @@ export function Shell({ adminPhone, onLogout, branch: branch0 }) {
   // chờ dữ liệu về xong (màn splash che bên trên) rồi mới chạy hiệu ứng, để không bị giật khi React vẽ lại nhiều lần
   const [late, setLate] = useState(false); // quá 4 giây vẫn chưa có dữ liệu: bỏ splash, không kẹt mãi
   useEffect(() => { const t = setTimeout(() => setLate(true), 4000); return () => clearTimeout(t); }, []);
-  const ready = (orders !== null && users !== null) || late;
+  const deDone = useDeDone();
+  const ready = ((orders !== null && users !== null) || late) && deDone;
   const [veil, setVeil] = useState(true); // true: splash còn che
   const introDone = useRef(false);
   useEffect(() => {

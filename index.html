@@ -211,6 +211,7 @@ input{user-select:text;-webkit-user-select:text}
 .sbg,#auth .stage{background:#000 url(/cover.webp) center bottom/100% auto no-repeat}
 .sbg{inset:0}
 .slogo{left:96px;top:224px;width:197px;height:80px;object-fit:contain;transform-origin:0 0}
+html:not([data-theme=tet]) .sde,.sde:empty,html[data-theme=tet] .sde:not(:empty)~.lgx{display:none}   /* theme Tết: màn chờ dùng con dê chuyển động (src/coong/splash-de.js) thay ảnh logo */
 
 /* auth: follows the Figma sign-in frames (content block from y 110, gap 24) */
 .alogo{left:116px;top:30px;width:157px;height:64px;object-fit:contain;transition:opacity .3s}
@@ -979,6 +980,7 @@ html:not([data-theme=xmas]):not([data-theme=tet]) #detail .bgphoto{animation:non
 <div id="splash" class="screen" aria-label="Coong">
   <div class="stage">
     <div class="abs sbg"></div>
+    <div class="abs slogo sde" role="img" aria-label="Coong"></div>
     <svg class="abs slogo lgd" viewBox="0 0 91.42 35.78" role="img" aria-label="Coong"><use href="#i-logo"/></svg><img class="abs slogo lgx" src="/logo.svg" alt="Coong">
   </div>
 </div>
@@ -987,6 +989,7 @@ html:not([data-theme=xmas]):not([data-theme=tet]) #detail .bgphoto{animation:non
 
 <div id="fx"></div>
 
+<!--splash-de-->
 <script>
 (()=>{
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -3055,11 +3058,12 @@ setInterval(checkUpdate, 60000);
 (async () => {
   /* is this device already signed in? checked while the splash plays */
   const known = api().then(a => a.session()).catch(() => null);
+  const de = document.documentElement.dataset.theme === 'tet' && window.coongDe; if (de) de.mount($('.sde'));
   const sp = $('#splash'), logo = vis('.slogo', sp), bg = $('.sbg', sp), al = vis('.alogo', authEl);
-  logo.animate([{opacity:0, transform:'translateY(14px) scale(.92)'},{opacity:1, transform:'none'}], {duration:T(600), delay:T(100), easing:'cubic-bezier(.22,1,.36,1)', fill:'backwards'});
-  /* hide as soon as the logo intro (100ms delay + 600ms) has played AND the sign-in check is back, instead of a fixed 2s */
+  if (!de) logo.animate([{opacity:0, transform:'translateY(14px) scale(.92)'},{opacity:1, transform:'none'}], {duration:T(600), delay:T(100), easing:'cubic-bezier(.22,1,.36,1)', fill:'backwards'});
+  /* hide as soon as the logo intro (100ms delay + 600ms) has played AND the sign-in check is back, instead of a fixed 2s; the Tết goat plays to its end first */
   const go = location.hash.slice(1);
-  const [, s0] = await Promise.all([wait(T(800)), go === 'login' ? null : known]);
+  const [, s0] = await Promise.all([wait(de && de.left() || T(800)), go === 'login' ? null : known]);
   const s = go === 'login' ? null : s0;
   if (s && s.phone !== pendingReset()) {
     startSession(s);

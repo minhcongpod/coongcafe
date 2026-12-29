@@ -50,8 +50,22 @@ const assetVersions = () => {
   };
 };
 
+// Màn chờ Tết (src/coong/splash-de.js) chèn thẳng vào trang để chạy ngay, nét vẽ lấy từ public/logo-tet.svg
+const splashDe = () => ({
+  name: 'splash-de',
+  transformIndexHtml: {
+    order: 'pre',
+    handler: (html) => {
+      const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+      const paths = [...read('./public/logo-tet.svg').matchAll(/<path d="([^"]+)"/g)].map((m) => m[1]);
+      if (paths.length !== 11) throw new Error('logo-tet.svg đổi số nét: sửa lại thứ tự nét trong src/coong/splash-de.js');
+      return html.replace('<!--splash-de-->', () => `<script>\n${read('./src/coong/splash-de.js').replace('P = __LOGO_TET__', () => `P = ${JSON.stringify(paths)}`)}</script>`);
+    },
+  },
+});
+
 export default defineConfig({
-  plugins: [react(), buildId(), assetVersions()],
+  plugins: [react(), splashDe(), buildId(), assetVersions()],
   // re2js chỉ dùng cho Firestore Pipelines (app không dùng): thay bằng bản rỗng cho nhẹ
   resolve: { alias: [{ find: /^re2js$/, replacement: fileURLToPath(new URL('./src/re2js-stub.js', import.meta.url)) }] },
   build: {
