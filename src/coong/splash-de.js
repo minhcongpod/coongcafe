@@ -13,13 +13,13 @@ window.coongDe = (() => {
   const MS = 2150;
   const RM = matchMedia('(prefers-reduced-motion: reduce)');
   const angle = (t) => (t < TURN ? UP * Math.pow(t / TURN, POW) : UP + SLOW * (1 - Math.pow(1 - Math.min(1, (t - TURN) / BRAKE), 3)));
-  // Vàng gương 24K: hai lớp phản chiếu ngược nhau đổi chỗ theo góc quay, quầng sáng và tia lấp lánh. Chỉ đổi opacity và transform cho nhẹ máy
+  // Vàng nhạt điểm vàng: hai lớp phản chiếu ngược nhau đổi chỗ theo góc quay, quầng sáng và tia lấp lánh. Chỉ đổi opacity và transform cho nhẹ máy
   const grad = (id, stops) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="17" y1="3" x2="36" y2="23">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>`;
-  const GOLD = [[0, '#ffeeb0'], [.25, '#ecc04e'], [.5, '#c8921f'], [.66, '#fbe08a'], [1, '#a87212']];
-  const GOLD2 = [[0, '#b98018'], [.32, '#f9dc82'], [.46, '#fff3c4'], [.62, '#dba92f'], [1, '#c08a1c']];
-  const HALO = '<div style="position:absolute;inset:-60%;border-radius:50%;background:radial-gradient(closest-side,rgba(236,184,66,.42),rgba(236,184,66,.14) 45%,transparent)"></div>';
+  const GOLD = [[0, '#fffbe3'], [.4, '#ffefad'], [.7, '#fbdc72'], [1, '#fff4c6']];
+  const GOLD2 = [[0, '#fbdc72'], [.35, '#fff6cf'], [.65, '#fffbe6'], [1, '#fde58e']];
+  const HALO = '<div style="position:absolute;inset:-60%;border-radius:50%;background:radial-gradient(closest-side,rgba(255,232,150,.42),rgba(255,232,150,.14) 45%,transparent)"></div>';
   const STARS = [[8, 20, 34, 300], [92, 34, 26, 560], [16, 84, 24, 780], [78, 4, 38, 930], [96, 78, 32, 1060], [2, 54, 28, 1130]];   // ngang %, dọc %, cỡ, lúc loé
-  const star = ([x, y, s]) => `<svg viewBox="-10 -10 20 20" fill="#fff1c0" aria-hidden="true" style="position:absolute;width:${s}px;height:${s}px;left:calc(${x}% - ${s / 2}px);top:calc(${y}% - ${s / 2}px)"><path d="M0-10Q1-1 10 0 1 1 0 10-1 1-10 0-1-1 0-10Z"/></svg>`;
+  const star = ([x, y, s]) => `<svg viewBox="-10 -10 20 20" fill="#fffbe6" aria-hidden="true" style="position:absolute;width:${s}px;height:${s}px;left:calc(${x}% - ${s / 2}px);top:calc(${y}% - ${s / 2}px)"><path d="M0-10Q1-1 10 0 1 1 0 10-1 1-10 0-1-1 0-10Z"/></svg>`;
   let t0 = 0;   // lúc bắt đầu: trang quản trị vẽ lại màn chờ giữa chừng thì chạy tiếp, không chạy lại từ đầu
 
   const left = () => (RM.matches || !document.documentElement.animate ? 0 : t0 ? Math.max(0, MS - (performance.now() - t0)) : MS);
