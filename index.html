@@ -479,6 +479,8 @@ html:not([data-theme=xmas]):not([data-theme=tet]) #detail .bgphoto{animation:non
 .pricebar{overflow:hidden}
 .pricebar b{flex:1;font-size:18px;position:relative}
 .pricebar span{position:relative}
+.pricebar b s,.cprice s,.pr s,#pTotal s{font-size:.8em;font-weight:500;opacity:.6;margin-left:8px}
+.pmeth[hidden]{display:none}
 /* light band sweeping left→right across the pill, in step with the text sheen on the slide-to-add bar */
 .glint{position:absolute;left:0;top:0;bottom:0;width:100%;pointer-events:none;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.1) 50%,rgba(255,255,255,0));transform:translateX(-100%) skewX(-30deg);will-change:transform;animation:glint 4.4s cubic-bezier(.45,0,.55,1) infinite}
 @keyframes glint{0%{transform:translateX(-100%) skewX(-30deg)}55%,100%{transform:translateX(210%) skewX(-30deg)}}
@@ -1100,8 +1102,8 @@ function applyMenu(items){
     if (m) d.groups = Array.isArray(m.groups) ? m.groups.filter(g => g && g.name && Array.isArray(g.items) && g.items.length) : [];
     if (m) Object.assign(d, {...(d.milk && typeof m.oatPrice === 'number' ? {oat:m.oatPrice} : {}), price:m.price, menuId:m.id, menuName:m.name, cost:m.cost || 0, branch:m.branch || '', ...(typeof m.upsize === 'number' ? {xl:m.upsize} : {})});
     d.sold = closedOf(d) || d.out; });
-  cards.forEach((c, i) => { const d = DRINKS[i]; c.classList.toggle('sold', !!d.sold); $('.pricebar b', c).textContent = soldLabel(d, closedOf(d)) || fmt(d.price); });
-  if (detail.style.visibility === 'visible') $('#dPrice').textContent = fmt(unit()*qty);
+  cards.forEach((c, i) => { const d = DRINKS[i]; c.classList.toggle('sold', !!d.sold); const sl = soldLabel(d, closedOf(d)); if (sl) $('.pricebar b', c).textContent = sl; });
+  syncGift();
   if (typeof fitTitles === 'function') fitTitles();
   syncBuy(); syncPay();
   const sig = DRINKS.map(d => d.sold ? 1 : 0).join('');
@@ -1330,7 +1332,7 @@ function renderLast(){
 function reorder(o){
   const ok = o.items.filter(x => !(drink(x.id) || {}).sold);
   if (!ok.length) return toast('Các món trong đơn này đang hết hàng');
-  ok.forEach(x => addToCart(x.id, x.qty, x.unit, x.o)); syncBadges(true); openPay();
+  ok.forEach(x => addToCart(x.id, x.qty, x.gift ? lineUnit(x.id, x.o) : x.unit, x.o)); syncBadges(true); openPay();
   if (ok.length < o.items.length) toast('Đã bỏ món đang hết hàng');
 }
 $('#reorder').addEventListener('click', () => { if (busy) return; const o = lastPlacedOrder(); if (o) reorder(o); });
@@ -1523,7 +1525,7 @@ function fillDetail(i){
   spin.style.transition = 'none'; spin.style.transform = 'scale(1)'; spin.style.transformOrigin = '50% 100%';
   centerDetail(); syncBuy();
   $('#qty').innerHTML = `<span>${pad(qty)}</span>`;
-  $('#dPrice').textContent = fmt(unit()*qty);
+  $('#dPrice').textContent = detailPrice();
   resetKnob(true);
 }
 
@@ -1564,7 +1566,7 @@ function setQty(n){
   updatePrice();
 }
 function updatePrice(){
-  const p = $('#dPrice'); p.textContent = fmt(unit()*qty);
+  const p = $('#dPrice'); p.textContent = detailPrice();
   p.animate([{transform:'translateX(-50%) scale(1.08)'},{transform:'translateX(-50%) scale(1)'}], {duration:T(260), easing:'ease-out'});
 }
 /* tap = ±1, press and hold = keep counting */
@@ -1925,6 +1927,7 @@ async function completeAdd(){
   adding = false;
 }
 function syncBadges(pop){
+  syncGift();
   $$('.badge').forEach(b => { b.textContent = cart; b.classList.toggle('on', cart > 0);
     if (pop && cart) b.animate([{transform:'scale(1.5)'},{transform:'scale(1)'}], {duration:T(360), easing:'cubic-bezier(.34,1.56,.64,1)'}); });
 }
@@ -1975,7 +1978,25 @@ function addToCart(id, q, u, o = O0){
   cart = cartItems.reduce((n, x) => n + x.qty, 0);
   renderCart();
 }
-function cartTotal(){ return cartItems.reduce((n, x) => n + x.qty*x.unit, 0); }
+/* tặng 1 cốc (meta/shop.gift = { on, day:'2026-12-31', at: 0h ngày đó, ms }): trong ngày đó mỗi khách được 1 cốc của quán giá 0đ.
+   Đã dùng hay chưa thì xem đơn của khách (đơn huỷ được dùng lại); máy chủ chặn lần hai bằng gifts/{sđt}. Món của đối tác không tặng. */
+let ordersReady = false, giftNo = '', giftSig = '';
+const giftOn = () => { const g = shop && shop.gift; if (!g || !g.on || !session || !ordersReady || giftNo === g.day) return false;
+  const t = Date.now(); return t >= g.at && t < g.at + 864e5 && !orders.some(o => o.gift === g.day && o.status !== 'cancel'); };
+/* dòng trong giỏ được tặng 1 cốc: cốc đắt nhất của quán */
+const giftLine = () => giftOn() ? cartItems.filter(x => !ownerOf(x)).reduce((m, x) => !m || x.unit > m.unit ? x : m, null) : null;
+/* cốc tiếp theo của món này có được tặng không (trong giỏ chưa có cốc nào của quán) */
+const giftNext = d => giftOn() && !d.branch && !cartItems.some(x => !ownerOf(x));
+const lineTotal = x => x.qty*x.unit - (x === giftLine() ? x.unit : 0);
+const fmt0 = v => v ? fmt(v) : '0đ';
+const giftHtml = (v, full) => v === full ? fmt(v) : `${fmt0(v)}<s>${fmt(full)}</s>`;
+const detailPrice = () => { const v = unit()*qty, g = giftNext(DRINKS[cur]) ? unit() : 0; return g && v === g ? '0đ' : fmt(v - g); };
+function syncGift(){
+  cards.forEach((c, i) => { const d = DRINKS[i]; if (!d || d.sold) return; const h = giftHtml(giftNext(d) ? 0 : d.price, d.price), b = $('.pricebar b', c); if (b.innerHTML !== h) b.innerHTML = h; });
+  if (detail.style.visibility === 'visible') $('#dPrice').textContent = detailPrice();
+  const sig = String(giftOn()); if (sig !== giftSig) { giftSig = sig; renderCart(); }
+}
+function cartTotal(){ return cartItems.reduce((n, x) => n + lineTotal(x), 0); }
 /* edit a cart line: size, sweetness, ice and quantity; an edit that matches another line merges into it */
 const eSheet = $('#eSheet'), E = {i:-1, o:null, qty:1};
 const lineUnit = (id, o) => baseOf(drink(id), o) + (o.upsize ? drink(id).xl : 0);
@@ -2039,14 +2060,14 @@ function renderCart(){
     row.innerHTML = `<div class="cthumb"><img src="${imgOf(d)}" alt="" draggable="false"></div>
       <div class="cinfo"><span class="cname"></span><button class="copt" aria-label="Chỉnh món"><span></span><svg><use href="#i-caret"/></svg></button><div class="crow">
         <div class="cqty"><button class="cpm" data-d="-1" aria-label="Giảm"><svg><use href="#i-minus"/></svg></button><span>${it.qty}</span><button class="cpm" data-d="1" aria-label="Tăng"><svg><use href="#i-plus"/></svg></button></div>
-        <button class="cdel" aria-label="Xóa món">Xóa</button></div><span class="cprice">${fmt(it.qty*it.unit)}</span></div>`;
+        <button class="cdel" aria-label="Xóa món">Xóa</button></div><span class="cprice">${giftHtml(lineTotal(it), it.qty*it.unit)}</span></div>`;
     $('.cname', row).textContent = d.name; $('.copt span', row).textContent = optText(it.o, it.id);
     $('.copt', row).addEventListener('click', () => openEdit(i));
     $$('.cpm', row).forEach(b => b.addEventListener('click', () => changeItem(i, +b.dataset.d, row)));
     $('.cdel', row).addEventListener('click', () => changeItem(i, -it.qty, row));
     clist.appendChild(row);
   });
-  $('#cTotal').textContent = fmt(cartTotal());
+  $('#cTotal').textContent = fmt0(cartTotal());
   cartEl.classList.toggle('empty', !cartItems.length);
   syncPay();
 }
@@ -2058,15 +2079,15 @@ function changeItem(i, d, row){
   if (it.qty <= 0) {
     cartItems.splice(i, 1); cart = cartItems.reduce((n, x) => n + x.qty, 0); syncBadges();
     row.animate([{opacity:1, height:row.offsetHeight + 'px'},{opacity:0, height:'0px', paddingTop:'0px', paddingBottom:'0px'}], {duration:T(320), easing:'cubic-bezier(.4,0,.2,1)'}).onfinish = renderCart;
-    $('#cTotal').textContent = fmt(cartTotal());
+    $('#cTotal').textContent = fmt0(cartTotal());
     return;
   }
   it.qty = Math.min(99, it.qty);
   cart = cartItems.reduce((n, x) => n + x.qty, 0); syncBadges();
   const q = $('.cqty span', row); q.textContent = it.qty;
   q.animate([{transform:`translateY(${d*-10}px)`, opacity:0},{transform:'none', opacity:1}], {duration:T(260), easing:'cubic-bezier(.22,1,.36,1)'});
-  $('.cprice', row).textContent = fmt(it.qty*it.unit);
-  const t = $('#cTotal'); t.textContent = fmt(cartTotal());
+  $('.cprice', row).innerHTML = giftHtml(lineTotal(it), it.qty*it.unit);
+  const t = $('#cTotal'); t.textContent = fmt0(cartTotal());
   t.animate([{transform:'scale(1.06)'},{transform:'scale(1)'}], {duration:T(260), easing:'ease-out'});
 }
 let cartOpen = false;
@@ -2258,7 +2279,7 @@ async function tryPopup(){
 }
 
 /* ---------- orders ---------- */
-const PAY = {cash:'Tiền mặt', bank:'Chuyển khoản', debt:'Ghi nợ', wallet:'Ví tiền'};
+const PAY = {cash:'Tiền mặt', bank:'Chuyển khoản', debt:'Ghi nợ', wallet:'Ví tiền', gift:'Quà tặng'};
 const ST = {wait:'Chờ xác nhận', brew:'Đang chế', done:'Hoàn thành', cancel:'Hủy'};
 const daysAgo = (n, h = 8, m = 30) => { const d = new Date(); d.setDate(d.getDate() - n); if (n) d.setHours(h, m); return d; };
 const O0 = {upsize:0, hot:0, sweet:0, cafe:0, milk:0};
@@ -2268,10 +2289,10 @@ const STATUS = {pending:'wait', brewing:'brew', completed:'done', cancelled:'can
 const shortCode = d => typeof d.no === 'number' ? String(d.no).padStart(4, '0') : d.id.slice(-6).toUpperCase();
 /* a Firestore order as the screens use it */
 function fromDb(d){
-  return {id:d.id, code:shortCode(d), status:STATUS[d.status] || 'wait', pay:d.payMethod || 'cash', paid:!!d.paid, branch:d.hasShop === false && d.branches && d.branches[0] || '',
+  return {id:d.id, gift:d.gift || '', code:shortCode(d), status:STATUS[d.status] || 'wait', pay:d.payMethod || 'cash', paid:!!d.paid, branch:d.hasShop === false && d.branches && d.branches[0] || '',
     claimed:d.paymentStatus === 'awaiting', paidAt:d.paidAt ? new Date(d.paidAt) : null, viaClaim:!!d.claimConfirmed, at:new Date(d.createdAt || Date.now()),
     items:(d.items || []).map(x => { const id = x.drink || drinkIdOf(x.name) || 'den';
-      return {id, qty:x.quantity || 1, unit:x.price || 0, o:{...O0, ...(x.opts || {})}, name:(x.drink || drinkIdOf(x.name)) && drink(id).name || x.name}; })};
+      return {id, gift:!!x.gift, qty:x.quantity || 1, unit:x.price || 0, o:{...O0, ...(x.opts || {})}, name:(x.drink || drinkIdOf(x.name)) && drink(id).name || x.name}; })};
 }
 let orders = [], curOrder = null, lastPlaced = null;
 const oQty = o => o.items.reduce((n, x) => n + x.qty, 0);
@@ -2468,7 +2489,7 @@ const orderEl = $('#order');
 const SC = {wait:['#fc0','rgba(255,204,0,.45)'], brew:['#00c0e8','rgba(0,192,232,.45)'], done:['#34c759','rgba(52,199,89,.45)'], cancel:['#ff383c','rgba(255,56,60,.45)']};
 function itemRow(x, cls = 'oitem'){
   const d = drink(x.id), r = document.createElement('div'); r.className = cls;
-  r.innerHTML = `<div class="oth"><img src="${imgOf(d)}" alt="" draggable="false"></div><div class="nm"><div class="nl"><b></b><span class="pr">${fmt(x.qty*x.unit)}</span></div><small></small></div>`;
+  r.innerHTML = `<div class="oth"><img src="${imgOf(d)}" alt="" draggable="false"></div><div class="nm"><div class="nl"><b></b><span class="pr">${x.gift ? 'Quà tặng' : giftHtml(lineTotal(x), x.qty*x.unit)}</span></div><small></small></div>`;
   $('b', r).textContent = `${pad(x.qty)} x ${x.name || d.name}`; $('.nm small', r).textContent = optText(x.o, x.id);
   return r;
 }
@@ -2489,7 +2510,7 @@ function renderOrder(o){
   body.appendChild(items);
   const sum = document.createElement('div'); sum.className = 'card2';
   const payState = o.paid ? ['Đã thanh toán', 'g'] : o.claimed ? ['Chờ quán xác nhận', 'yl'] : ['Chưa thanh toán', 'yl'];
-  sum.innerHTML = `<div class="kv"><span>Phương thức</span><b>${PAY[o.pay]}</b></div><div class="kv"><span>Thanh toán</span><b class="${payState[1]}">${payState[0]}</b></div><div class="kv tot"><span>Tổng</span><b>${fmt(oTotal(o))}</b></div>`;
+  sum.innerHTML = `<div class="kv"><span>Phương thức</span><b>${PAY[o.pay]}</b></div><div class="kv"><span>Thanh toán</span><b class="${payState[1]}">${payState[0]}</b></div><div class="kv tot"><span>Tổng</span><b>${fmt0(oTotal(o))}</b></div>`;
   body.appendChild(sum);
   const bar = $('.bar', tl);
   requestAnimationFrame(() => { const st = $$('.ostep i', tl), a = st[0], z = st[idx];
@@ -2531,7 +2552,7 @@ const NT = {
   wait:o => [`Đơn #${o.code} đang chờ xác nhận`, 'Quán sẽ xác nhận trong ít phút.'],
   brew:o => [`Đơn #${o.code} đang chế`, 'Quán đã nhận đơn và đang chế.'],
   done:o => [`Đơn #${o.code} đã xong`, 'Mời bạn ra quầy nhận đồ nhé.'],
-  cancel:o => [`Đơn #${o.code} đã huỷ`, o.paid ? (o.branch ? `Đối tác sẽ hoàn ${fmt(oTotal(o))}đ trực tiếp cho bạn.` : `Đã hoàn ${fmt(oTotal(o))}đ vào ví tiền của bạn.`) : 'Bạn chưa bị thu tiền cho đơn này.'],
+  cancel:o => [`Đơn #${o.code} đã huỷ`, o.paid && oTotal(o) > 0 ? (o.branch ? `Đối tác sẽ hoàn ${fmt(oTotal(o))}đ trực tiếp cho bạn.` : `Đã hoàn ${fmt(oTotal(o))}đ vào ví tiền của bạn.`) : 'Bạn chưa bị thu tiền cho đơn này.'],
 };
 const seenKey = () => 'coong.seen.' + (session && session.phone);
 const seenSet = () => { try { return new Set(JSON.parse(store.get(seenKey()) || '[]')); } catch (e) { return new Set(); } };
@@ -2592,10 +2613,12 @@ $$('.mrow', payEl).forEach(r => r.addEventListener('click', () => {
   r.animate([{transform:'scale(.95)'},{transform:'scale(1)'}], {duration:T(380), easing:'cubic-bezier(.34,1.56,.64,1)'});
   setPay(r.dataset.m);
 }));
+let paySum = 0;
 function openPay(){
   const sum = $('#pSum'); sum.innerHTML = '';
   cartItems.forEach(x => { const r = itemRow(x, 'prow'); sum.appendChild(r); });
-  $('#pTotal').textContent = fmt(cartTotal());
+  const tot = paySum = cartTotal(); $('#pTotal').textContent = fmt0(tot);
+  $('#pMeth').hidden = !tot;   /* chỉ có cốc tặng: không phải trả tiền nên không chọn phương thức */
   pSlide.reset(true); $('#pNote').value = '';
   const bankRow = $('.mrow[data-m=bank]', payEl); bankRow.hidden = false;
   /* món của đối tác không ghi nợ được */
@@ -2627,7 +2650,11 @@ function slider(el, onDone){
 /* "Đặt hàng": bank transfer opens the QR sheet first, cash and tab place the order straight away */
 const pGo = $('#pGo');
 const pSlide = {reset: () => { pGo.disabled = false; }};
-pGo.addEventListener('click', () => { if (pGo.disabled || !cartItems.length) return; if (payM === 'debt' && debtLocked()) { applyDebtLock(); return toast('Bật nhắc nợ qua Telegram để ghi nợ nhé'); } if (payM === 'wallet' && cartTotal() > (walletBal || 0)) return toast('Không đủ tiền trong ví');
+pGo.addEventListener('click', () => { if (pGo.disabled || !cartItems.length) return;
+  /* cốc tặng vừa hết hạn hoặc đã dùng ở máy khác: tính lại tiền cho khách xem trước khi đặt */
+  if (cartTotal() !== paySum) { openPay(); return toast('Giá vừa thay đổi, bạn xem lại nhé'); }
+  if (!paySum) { pGo.disabled = true; return placeOrder(false); }
+  if (payM === 'debt' && debtLocked()) { applyDebtLock(); return toast('Bật nhắc nợ qua Telegram để ghi nợ nhé'); } if (payM === 'wallet' && cartTotal() > (walletBal || 0)) return toast('Không đủ tiền trong ví');
   pGo.disabled = true; payM === 'bank' ? openSheet() : placeOrder(payM === 'wallet', payM === 'cash'); });
 /* a stand-in QR: finder squares plus a pattern seeded from the order code */
 /* the shop's real VietQR, with the amount and the order code filled in; finder squares drawn rounded to match the card */
@@ -2706,7 +2733,7 @@ function qrSheet(sheet, {amt, code, parts, onPaid, alt, onAlt}){
   [...sp.children].forEach((c, k) => c.animate([{opacity:0, transform:'translateY(18px)'},{opacity:1, transform:'none'}], {duration:T(480), delay:T(120 + k*50), easing:'cubic-bezier(.34,1.4,.64,1)', fill:'backwards'}));
 }
 const openSheet = async () => { const code = 'CG' + Date.now().toString(36).slice(-5).toUpperCase();
-  const parts = byOwner(cartItems, ownerOf).map(g => ({owner:g.owner, amt:g.list.reduce((n, x) => n + x.qty*x.unit, 0), code}));
+  const parts = byOwner(cartItems, ownerOf).map(g => ({owner:g.owner, amt:g.list.reduce((n, x) => n + lineTotal(x), 0), code})).filter(p => p.amt > 0);
   await Promise.all(parts.map(p => loadBranch(p.owner)));
   qrSheet(pSheet, {parts, onPaid:() => placeOrder(false, true), alt:'Đổi phương thức', onAlt:() => pSlide.reset()}); };
 function hideSheet(instant, sheet = pSheet){
@@ -2737,12 +2764,18 @@ async function placeOrder(paid, claimed = false){
     return {menuId:d.menuId || null, drink:x.id, name:d.menuName || d.name, price:x.unit, cost:d.cost || 0, quantity:x.qty,
       sweetness:sweetText(x.o, d), ...(d.milk ? {milk:x.o.milk ? 'Yến mạch' : 'Sữa tươi'} : {}), ice:`${x.o.cafe || 100} cafe`, caffeine:x.o.upsize ? 'Size XL' : 'Size L', temp:x.o.hot ? 'Nóng' : 'Lạnh', ...(gText(d, x.o).length ? {extras:gText(d, x.o).join(', ')} : {}), opts:{...x.o}}; };
   /* giỏ có món của quán và món đối tác: tách thành đơn riêng cho từng bên */
+  const free = giftLine(), giftDay = free ? shop.gift.day : '';
+  /* dòng được tặng tách thành 1 cốc giá 0 (gift) và các cốc còn lại */
+  const toItems = x => x !== free ? [toItem(x)] : [{...toItem(x), price:0, quantity:1, gift:true}, ...(x.qty > 1 ? [{...toItem(x), quantity:x.qty - 1}] : [])];
   const groups = byOwner(cartItems, ownerOf), note = $('#pNote').value.trim();
   const made = [], told = [];
   try {
     for (const g of groups) {
-      const doc = {customerPhone:session.phone, customerName:session.name, items:g.list.map(toItem), note, totalAmount:g.list.reduce((n, x) => n + x.qty*x.unit, 0), status:'pending', paid:false, payMethod:payM};
-      if (claimed) doc.paymentStatus = 'awaiting';
+      const doc = {customerPhone:session.phone, customerName:session.name, items:g.list.flatMap(toItems), note, totalAmount:0, status:'pending', paid:false, payMethod:payM};
+      doc.totalAmount = doc.items.reduce((n, x) => n + x.quantity*x.price, 0);
+      if (g.list.includes(free)) doc.gift = giftDay;
+      if (doc.gift && !doc.totalAmount) Object.assign(doc, {payMethod:'gift', paid:true, paymentStatus:'confirmed', paidAt:new Date().toISOString()});
+      else if (claimed) doc.paymentStatus = 'awaiting';
       if (paid && payM === 'wallet') { doc.paid = true; doc.paymentStatus = 'confirmed'; doc.paidAt = new Date().toISOString(); }
       const {id, no} = await (await api()).placeOrder(doc, true);
       told.push({items:doc.items, who:g.owner ? ((brInfo[g.owner] || {}).name || 'đối tác') : ((shop && shop.name) || 'Coong'), no});
@@ -2757,7 +2790,8 @@ async function placeOrder(paid, claimed = false){
     openSuccess(lastPlaced, made);
   } catch (e) {
     if (made.length) { cart = cartItems.reduce((n, x) => n + x.qty, 0); syncBadges(); renderCart(); }
-    toast(e && e.code === 'wallet/insufficient' ? 'Không đủ tiền trong ví' : made.length ? `Đã gửi ${made.length} đơn, phần còn lại chưa gửi được, thử lại nhé` : 'Chưa gửi được đơn, thử lại nhé'); pSlide.reset();
+    if (e && e.code === 'gift/used') { giftNo = giftDay; syncGift(); openPay(); toast('Cốc tặng đã dùng hoặc hết hạn, giá đã tính lại'); }
+    else toast(e && e.code === 'wallet/insufficient' ? 'Không đủ tiền trong ví' : made.length ? `Đã gửi ${made.length} đơn, phần còn lại chưa gửi được, thử lại nhé` : 'Chưa gửi được đơn, thử lại nhé'); pSlide.reset();
   } finally {
     placing = false;
     /* một tin Telegram cho khách gộp mọi đơn vừa đặt (quán và đối tác) */
@@ -2771,7 +2805,7 @@ function openSuccess(o, all){
   all = all && all.length ? all : [o];
   $('#sMsg').textContent = all.length > 1 ? `Đơn được tách theo bên bán: ${all.map(x => '#' + x.code).join(', ')}. Mỗi bên sẽ xác nhận đơn của mình trong ít phút` : `Mã đơn #${o.code}. Coong sẽ xác nhận đơn của bạn trong ít phút`;
   const sum = all.reduce((n, x) => n + oTotal(x), 0);
-  $('#sCard').innerHTML = `<div class="kv"><span>Đồ uống</span><b>${all.map(oSummary).join(' / ')}</b></div><div class="kv"><span>Phương thức</span><b>${PAY[o.pay]}</b></div><div class="kv tot"><span>Tổng</span><b>${fmt(sum)}</b></div>`;
+  $('#sCard').innerHTML = `<div class="kv"><span>Đồ uống</span><b>${all.map(oSummary).join(' / ')}</b></div><div class="kv"><span>Phương thức</span><b>${PAY[o.pay]}</b></div><div class="kv tot"><span>Tổng</span><b>${fmt0(sum)}</b></div>`;
   showPage(successEl);
   const ok = $('.sok', successEl), path = $('path', ok);
   $('circle', ok).animate([{transform:'scale(0)'},{transform:'scale(1)'}], {duration:T(560), easing:'cubic-bezier(.34,1.7,.5,1)', fill:'backwards'});
@@ -3000,7 +3034,7 @@ function startSession(s){
   api().then(a => {
     let prev = null;
     stopOrders = a.watchOrders(s.phone, list => {
-      orders = list.map(fromDb);
+      orders = list.map(fromDb); ordersReady = true; syncGift();
       renderHistory(); syncNotifs(prev);
       if (deepOrder) { const d = orders.find(x => x.code === deepOrder); if (d) { deepOrder = null; route = null; history.replaceState(null, '', '/'); setTimeout(() => openOrder(d), 1400); } } prev = new Map(orders.map(o => [o.id, o.status]));
       if (curOrder && isOpen(orderEl)) { const o = orders.find(x => x.id === curOrder.id); if (o) { curOrder = o; renderOrder(o); } }
@@ -3013,7 +3047,7 @@ function startSession(s){
 }
 function endSession(){
   if (stopOrders) stopOrders(); if (stopMenu) stopMenu(); if (stopShop) stopShop(); if (stopWallet) stopWallet(); stopOrders = stopMenu = stopShop = stopWallet = null; shop = {}; renderPromo(); clearTimeout(popT); walletBal = null; renderWallet();
-  session = null; orders = []; notifs = []; renderHistory(); renderNotifs();
+  session = null; orders = []; ordersReady = false; giftNo = ''; syncGift(); notifs = []; renderHistory(); renderNotifs();
 }
 /* home entrance: everything arrives one after another (greeting, buttons, the three cups rising with a soft bounce, then the reorder card, dots and tab bar) */
 function homeIntro(delay = 160){

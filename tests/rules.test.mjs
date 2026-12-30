@@ -170,6 +170,44 @@ await t('chủ chi nhánh không ghi popup (meta/shop.popup)', assertFails(setDo
 await t('chủ quán ghi popup', assertSucceeds(setDoc(doc(adminDb, 'meta/shop'), { popup: { on: true, title: 'Tết', text: 'a', img: '', v: '1' } }, { merge: true })));
 await t('khách đọc được popup', assertSucceeds(getDoc(doc(aDb, 'meta/shop'))));
 await t('khách không ghi popup', assertFails(setDoc(doc(aDb, 'meta/shop'), { popup: { on: false } }, { merge: true })));
+// --- Tặng 1 cốc ---
+const gOrder = (phone, extra) => ({ customerPhone: phone, items: [], totalAmount: 0, status: 'pending', paid: true, payMethod: 'gift', gift: 'D1', ...extra });
+const giftBatch = (db, phone, id, extra, claim = { day: 'D1', order: id }) => { const b = writeBatch(db); b.set(doc(db, 'orders', id), gOrder(phone, extra)); if (claim) b.set(doc(db, 'gifts', phone), claim); return b.commit(); };
+const setGift = (g) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'meta/shop'), { gift: g }, { merge: true }));
+const H = 3600e3;
+await t('chưa cài tặng cốc: không dùng được', assertFails(giftBatch(aDb, A, 'g0')));
+await setGift({ on: true, day: 'D1', at: Date.now() + H });
+await t('tặng cốc: chưa tới ngày thì chặn', assertFails(giftBatch(aDb, A, 'g0')));
+await setGift({ on: true, day: 'D1', at: Date.now() - 25 * H });
+await t('tặng cốc: qua ngày thì chặn', assertFails(giftBatch(aDb, A, 'g0')));
+await setGift({ on: false, day: 'D1', at: Date.now() - H });
+await t('tặng cốc: đang tắt thì chặn', assertFails(giftBatch(aDb, A, 'g0')));
+await setGift({ on: true, day: 'D1', at: Date.now() - H });
+await t('khách không tự bật tặng cốc', assertFails(setDoc(doc(aDb, 'meta/shop'), { gift: { on: true, day: 'D1', at: 0 } }, { merge: true })));
+await t('đơn tặng phải ghi kèm gifts', assertFails(giftBatch(aDb, A, 'g0', {}, null)));
+await t('đơn 0đ đã trả mà không có cờ tặng bị chặn', assertFails(setDoc(doc(aDb, 'orders/g0'), { customerPhone: A, items: [], totalAmount: 0, status: 'pending', paid: true, payMethod: 'gift' })));
+await t('đơn "quà tặng" có tiền mà ghi đã trả bị chặn', assertFails(giftBatch(aDb, A, 'g0', { totalAmount: 35000 })));
+await t('không dùng cốc tặng của số khác', assertFails(giftBatch(aDb, B, 'g0')));
+await t('khách dùng cốc tặng lần đầu', assertSucceeds(giftBatch(aDb, A, 'g1')));
+await t('cùng số đặt cốc tặng lần hai bị chặn', assertFails(giftBatch(aDb, A, 'g2')));
+await t('lần hai kèm món trả tiền cũng bị chặn', assertFails(giftBatch(aDb, A, 'g2', { totalAmount: 35000, paid: false, payMethod: 'cash' })));
+await t('trỏ gifts về đơn cũ để đặt lại bị chặn', assertFails(giftBatch(aDb, A, 'g2', {}, { day: 'D1', order: 'g1' })));
+await t('khách không tự xoá gifts', assertFails(deleteDoc(doc(aDb, 'gifts', A))));
+await t('khách khác vẫn dùng được, kèm món trả tiền mặt', assertSucceeds(giftBatch(bDb, B, 'g3', { totalAmount: 35000, paid: false, payMethod: 'cash', paymentStatus: 'awaiting' })));
+await t('khách huỷ đơn tặng 0đ', assertSucceeds(updateDoc(doc(aDb, 'orders/g1'), { status: 'cancelled' })));
+await t('huỷ rồi thì dùng lại được', assertSucceeds(giftBatch(aDb, A, 'g4')));
+await t('dùng lại xong thì hết', assertFails(giftBatch(aDb, A, 'g5')));
+await setGift({ on: true, day: 'D2', at: Date.now() - H });
+{ // ngày khác, trả phần còn lại bằng ví, có số đơn: nhiều phép đọc nhất
+  await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'wallets', A), { balance: 50000 }); await setDoc(doc(c.firestore(), 'counters/orders'), { n: 5000 }); });
+  const b = writeBatch(aDb);
+  b.set(doc(aDb, 'counters/orders'), { n: 5001 });
+  b.set(doc(aDb, 'orders/g6'), gOrder(A, { no: 5001, gift: 'D2', totalAmount: 20000, payMethod: 'wallet' }));
+  b.update(doc(aDb, 'wallets', A), { balance: 30000, last: 'g6' });
+  b.set(doc(aDb, 'gifts', A), { day: 'D2', order: 'g6' });
+  await t('đợt tặng khác dùng lại được, phần còn lại trả bằng ví', assertSucceeds(b.commit()));
+}
+await env.withSecurityRulesDisabled(async (c) => { const f = c.firestore(); for (const id of ['g1', 'g3', 'g4', 'g6']) await deleteDoc(doc(f, 'orders', id)); await deleteDoc(doc(f, 'wallets', A)); await deleteDoc(doc(f, 'counters/orders')); });
 await t('chủ chi nhánh đọc menu (tất cả món)', assertSucceeds(getDocs(collection(brDb, 'menu'))));
 await t('chủ chi nhánh sửa giá món được cấp', assertSucceeds(updateDoc(doc(brDb, 'menu/camcha'), { price: 26000 })));
 await t('chủ chi nhánh bật/tắt món được cấp (Hết hàng)', assertSucceeds(updateDoc(doc(brDb, 'menu/camcha'), { active: false })));

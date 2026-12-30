@@ -244,6 +244,36 @@ service cloud.firestore {
             : request.resource.data.no == 1234));
     }
 
+    // Tặng 1 cốc (meta/shop.gift = { on, day, at }): đơn có trường gift phải ghi gifts/{sđt} trỏ tới chính nó trong cùng lần ghi;
+    // việc "đúng ngày, mỗi số một lần" kiểm ở gifts bên dưới
+    function giftOk(id) {
+      return !('gift' in request.resource.data)
+        || (getAfter(/databases/$(database)/documents/gifts/$(myPhone())).data.order == id
+          && getAfter(/databases/$(database)/documents/gifts/$(myPhone())).data.day == request.resource.data.gift);
+    }
+    function giftToday(day) {
+      let g = get(/databases/$(database)/documents/meta/shop).data.gift;
+      return g.on == true && g.day == day
+        && request.time.toMillis() >= g.at && request.time.toMillis() < g.at + 86400000;
+    }
+    // đơn đã dùng cốc tặng mà bị huỷ (hoặc quán đã xoá) thì được dùng lại
+    function giftBack(id) {
+      return !exists(/databases/$(database)/documents/orders/$(id))
+        || get(/databases/$(database)/documents/orders/$(id)).data.status == 'cancelled';
+    }
+    match /gifts/{phone} {
+      allow read: if isOwner(phone) || isAdmin();
+      allow create, update: if isOwner(phone)
+        && request.resource.data.keys().hasOnly(['day', 'order'])
+        && request.resource.data.order is string
+        && giftToday(request.resource.data.day)
+        && !exists(/databases/$(database)/documents/orders/$(request.resource.data.order))
+        && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.order)).data.customerPhone == phone
+        && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.order)).data.gift == request.resource.data.day
+        && (resource == null || resource.data.day != request.resource.data.day || giftBack(resource.data.order));
+      allow delete: if isAdmin();
+    }
+
     match /orders/{orderId} {
       allow read: if isAdmin() || (hasDevice() && resource.data.customerPhone == myPhone()) || isBranchOrder(resource.data);
       // Chủ quán đặt đơn hộ khách (gán số điện thoại của khách), có thể đã thanh toán ngay
@@ -256,14 +286,21 @@ service cloud.firestore {
           && ((request.resource.data.paid == true && request.resource.data.get('hasShop', true) == false)
             || (request.resource.data.paid == false && request.resource.data.get('paymentStatus', '') == 'awaiting'))
           && request.resource.data.byBranch == myBranch())
-        || (validNo() && hasDevice()
+        || (validNo() && hasDevice() && giftOk(orderId)
           && request.resource.data.customerPhone == myPhone()
           && request.resource.data.status == 'pending'
           && request.resource.data.paid == false
           && request.resource.data.totalAmount is number
           && (!('paymentStatus' in request.resource.data) || request.resource.data.paymentStatus == 'awaiting'))
+        // Đơn chỉ có cốc tặng: 0đ, coi như đã thanh toán
+        || (validNo() && hasDevice() && 'gift' in request.resource.data && giftOk(orderId)
+          && request.resource.data.customerPhone == myPhone()
+          && request.resource.data.status == 'pending'
+          && request.resource.data.paid == true
+          && request.resource.data.payMethod == 'gift'
+          && request.resource.data.totalAmount == 0)
         // Thanh toán bằng ví: đơn đã trả và ví bị trừ đúng số tiền của đơn trong cùng một lần ghi
-        || (validNo() && hasDevice()
+        || (validNo() && hasDevice() && giftOk(orderId)
           && request.resource.data.customerPhone == myPhone()
           && request.resource.data.status == 'pending'
           && request.resource.data.paid == true
@@ -301,8 +338,8 @@ service cloud.firestore {
           && resource.data.status == 'pending'
           && request.resource.data.status == 'cancelled'
           && (
-            // đơn chưa thanh toán: chỉ huỷ
-            (resource.data.paid == false
+            // đơn chưa thanh toán, hoặc đơn 0đ (chỉ có cốc tặng): chỉ huỷ
+            ((resource.data.paid == false || resource.data.totalAmount == 0)
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
             // đơn đã thanh toán (ví, hoặc chuyển khoản/tiền mặt quán đã xác nhận): huỷ kèm cờ refunded, một lần duy nhất
             || (resource.data.paid == true

@@ -31,6 +31,13 @@ export default function SettingsTab({ menu, users, shop = {}, adminPhone, onLogo
     try { await saveShop({ popup: { ...p, on: v } }); } catch (e) { toast(errText(e)); }
   };
 
+  // chưa chọn ngày, hoặc ngày đã qua, thì mở trang chọn ngày thay vì bật
+  const gift = shop.gift || {}, giftOver = !gift.day || gift.day < vnDay();
+  const flipGift = async (v) => {
+    if (v && giftOver) { toast('Chọn ngày tặng trước nhé'); return setPage('gift'); }
+    try { await saveShop({ gift: { ...gift, on: v } }); } catch (e) { toast(errText(e)); }
+  };
+
   const mine = branch ? menu.filter((m) => m.branch === branch.slug) : menu;
   if (page === 'branches') return <Branches menu={menu} users={users} adminPhone={adminPhone} onBack={back} />;
   if (page === 'customers') return <CustomerPicker users={users} onBack={back} onAdd={() => setPage('newCustomer')} onPick={(c) => setPage({ customer: c })} onEdit={(c) => setPage({ customer: c })} onChat={!branch} info={{ slug: branch ? branch.slug : undefined, wallet: !branch }} />;
@@ -38,6 +45,7 @@ export default function SettingsTab({ menu, users, shop = {}, adminPhone, onLogo
   if (page && page.customer) return <EditCustomerForm kp="s" customer={page.customer} onBack={() => setPage('customers')} onSaved={() => setPage('customers')} onDeleted={() => setPage('customers')} canDelete={!branch} info={{ slug: branch ? branch.slug : undefined, wallet: !branch }} onOpenOrder={onTrack} />;
   if (!branch && page === 'promo') return <PromoPage shop={shop} onBack={shopBack} />;
   if (!branch && page === 'popup') return <PopupPage shop={shop} onBack={shopBack} />;
+  if (!branch && page === 'gift') return <GiftPage shop={shop} onBack={shopBack} />;
   if (page === 'theme') return <ThemePage shop={shop} onBack={shopBack} />;
   if (page === 'hours') return <Hours shop={shop} branch={branch} onBack={shopBack} />;
   if (branch && page === 'info') return <BranchInfoPage branch={branch} menu={menu} onBack={back} />;
@@ -77,6 +85,12 @@ export default function SettingsTab({ menu, users, shop = {}, adminPhone, onLogo
           <Sym id="i-s-popup" size={24} />
           <b>Popup</b>
           <Toggle on={!!(shop.popup && shop.popup.on)} onChange={flipPopup} label="Bật popup" />
+          <span className="s-chev"><Sym id="i-s-right" size={20} /></span>
+        </div>
+        <div className="s-item" role="button" tabIndex={0} aria-label="Tặng 1 cốc" style={{ cursor: 'pointer' }} onClick={() => setPage('gift')} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setPage('gift'); }}>
+          <Sym id="i-s-cup" size={20} />
+          <b>Tặng 1 cốc{!giftOver && <small className="a-s" style={{ display: 'block' }}>Ngày {gift.day.slice(8)}/{gift.day.slice(5, 7)}</small>}</b>
+          <Toggle on={!!gift.on && !giftOver} onChange={flipGift} label="Bật tặng 1 cốc" />
           <span className="s-chev"><Sym id="i-s-right" size={20} /></span>
         </div>
       </div>
@@ -386,6 +400,29 @@ function PopupPage({ shop, onBack }) {
       </label>
       <label className="s-row"><span>Button</span>
         <input value={btn} maxLength={24} placeholder={POPUP_BTN} aria-label="Button popup" onChange={(e) => setBtn(e.target.value)} /></label>
+    </Page>
+  );
+}
+
+// Ngày theo giờ Việt Nam, 'YYYY-MM-DD'; add: cộng thêm số ngày
+const vnDay = (add = 0) => new Date(Date.now() + (7 + add * 24) * 3600e3).toISOString().slice(0, 10);
+
+// Quản lý quán > Tặng 1 cốc (meta/shop.gift = { on, day, at }): trong ngày đó mỗi số điện thoại được 1 cốc của quán giá 0đ
+function GiftPage({ shop, onBack }) {
+  const { toast } = useUI();
+  const g = shop.gift || {};
+  const [day, setDay] = useState(g.day && g.day >= vnDay() ? g.day : vnDay(1));
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!day || day < vnDay()) return toast('Chọn từ hôm nay trở đi nhé');
+    setBusy(true);
+    try { await saveShop({ gift: { on: !!g.on && g.day >= vnDay(), day, at: Date.parse(`${day}T00:00:00+07:00`) } }); toast('Đã lưu', true); onBack(); } catch (e) { toast(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Page className="s-pg" title="Tặng 1 cốc" onBack={onBack} footer={<Btn onClick={save} disabled={busy}>Lưu lại</Btn>}>
+      <label className="s-row"><span>Ngày tặng</span>
+        <input type="date" value={day} min={vnDay()} max="2100-12-31" aria-label="Ngày tặng" style={{ colorScheme: 'dark' }} onChange={(e) => setDay(e.target.value)} /></label>
+      <p className="a-s" style={{ padding: '4px 24px' }}>Mỗi số điện thoại được 1 cốc bất kỳ của quán giá 0đ trong ngày này. Từ cốc thứ hai tính tiền bình thường. Không áp dụng cho món của đối tác.</p>
     </Page>
   );
 }

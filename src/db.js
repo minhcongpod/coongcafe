@@ -9,6 +9,8 @@ import { db } from './firebase';
 // pins/{phone}        { pin }                      không đọc được từ app, chỉ quy tắc so sánh
 // devices/{uid}       { phone, pin, createdAt }    thiết bị đã mở khóa bằng PIN
 // meta/shop           { soldOut, soldText, openAt, closeAt, days, theme } quán tạm ngưng nhận đơn / giờ mở cửa 'HH:MM'
+// meta/shop.gift      { on, day, at }              tặng mỗi khách 1 cốc của quán trong ngày day ('YYYY-MM-DD', giờ VN); at = 0h ngày đó (ms)
+// gifts/{phone}       { day, order }               lần dùng cốc tặng gần nhất; quy tắc chặn dùng hai lần trong một ngày
 // menu/{id}           { name, price, cost, image, active, look? }   look.cup / look.photo = 'img:mã' trỏ tới menuImg
 // menuImg/{mã}        { data }                    ảnh món dạng data: URL; mã = SHA-256 của ảnh, không bao giờ sửa
 // orders/{id}         { no, customerPhone, customerName, items, note, totalAmount, status, paid, createdAt }
@@ -241,6 +243,7 @@ const nextOrder = (order0) => runTransaction(db, async (tx) => {
     tx.update(wallet, { balance: bal - order.totalAmount, last: ref.id });
   }
   tx.set(counter, { n: no });
+  if (order.gift) tx.set(doc(db, 'gifts', order.customerPhone), { day: order.gift, order: ref.id });
   tx.set(ref, { ...order, no, createdAt: nowIso() });
   return { id: ref.id, no };
 });
@@ -248,7 +251,10 @@ const nextOrder = (order0) => runTransaction(db, async (tx) => {
 export const createOrder = async (order) => {
   for (let i = 0; ; i++) {
     try { return await nextOrder(order); }
-    catch (e) { if (i >= 4 || e.code !== 'permission-denied') throw e; }
+    catch (e) {
+      if (e.code !== 'permission-denied') throw e;
+      if (i >= 4) { if (order.gift) e = Object.assign(new Error('Cốc tặng đã dùng hoặc hết hạn'), { code: 'gift/used' }); throw e; }
+    }
   }
 };
 

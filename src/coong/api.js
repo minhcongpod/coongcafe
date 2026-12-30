@@ -118,7 +118,7 @@ window.CoongAPI = {
   async placeOrder(order, quiet) {
     const ref = await createOrder(order);
     const its = itemsText(order.items);
-    const wl = order.payMethod === 'wallet' ? ' (đã trả bằng ví tiền)' : '';
+    const wl = order.payMethod === 'wallet' ? ' (đã trả bằng ví tiền)' : order.gift ? ' (có 1 cốc quà tặng)' : '';
     // đơn chỉ có món đối tác (giỏ đã tách theo bên bán): báo cho đối tác, không báo quán
     const brs = branchesOfItems(order.items);
     if (brs.length && !hasShopItems(order.items)) tgToBranch(brs[0], `📣 ${order.customerName} đã đặt ${its}.`, `${APP_URL}/admin/${brs[0]}`, 'Xác nhận ngay');

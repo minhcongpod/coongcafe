@@ -13,6 +13,8 @@ const canCancel = (o, branch) => payable(o, branch) || !o.paid;
 import { APP_URL, tgToCustomer, tgDebtText, tgDebt } from '../telegram';
 import { Icon, Sym, Page, Btn, fmt, hm, dmy, timeOf, payLabel, payState, orderCode, kindOf, cupOf, STATUS, useUI, errText, BellBtn, useKept, OlderBtn } from './ui.jsx';
 
+// trả bằng ví hoặc đơn chỉ có cốc tặng: không có nút xác nhận / hoàn tác thanh toán
+const prepaid = (o) => o.payMethod === 'wallet' || o.payMethod === 'gift';
 const FILTERS = [['all', 'Tất cả'], ['pending', 'Chờ xác nhận'], ['brewing', 'Đang chế'], ['completed', 'Hoàn thành'], ['cancelled', 'Hủy']];
 const LIST_LABEL = { brewing: 'Đang chế' };
 const MENU_ORDER = ['den', 'nau', 'bac', 'cacao', 'camcha'];
@@ -175,10 +177,10 @@ export default function HistoryTab({ orders, users, loading, onGoOrder, track, u
                 {/* đối tác huỷ đơn đã chuyển khoản: nhắc tự hoàn tiền cho khách, nằm luôn dưới card */}
                 {o.status === 'cancelled' && o.refundMethod === 'direct' && <span className="h-refund">Đã huỷ! Nhớ hoàn {fmt(o.refundAmount || o.totalAmount || 0)}đ trực tiếp cho khách nhé</span>}
               </span>
-              {(o.status === 'pending' || o.status === 'brewing' || (payable(o, branch) && o.status === 'completed' && !paid && o.payMethod !== 'wallet')) && (
+              {(o.status === 'pending' || o.status === 'brewing' || (payable(o, branch) && o.status === 'completed' && !paid && !prepaid(o))) && (
                 <span className="h-act" onClick={(e) => e.stopPropagation()}>
                   {o.status === 'pending' && canCancel(o, branch) && <button className="h-b r sq" onClick={() => cancel(o)} aria-label="Huỷ đơn"><Icon n="x" size={28} /></button>}
-                  {payable(o, branch) && o.status !== 'completed' && o.payMethod !== 'wallet' && (
+                  {payable(o, branch) && o.status !== 'completed' && !prepaid(o) && (
                     <button className={`h-b sq ${paid ? 'yd' : 'y'}`} onClick={() => (paid ? undoPaid(o) : collectPay(o))} aria-label={paid ? 'Hoàn tác thanh toán' : 'Xác nhận thanh toán'}>
                       <Sym id={paid ? 'i-hourglass' : 'i-verified'} size={16} />
                     </button>
@@ -261,7 +263,7 @@ function OrderDetail({ o, onBack, users, branch }) {
       toast(`Đã hoàn ${fmt(r)}đ vào ví khách`, true);
     } catch (e) { toast(errText(e)); }
   };
-  const viaWallet = o.payMethod === 'wallet' || !payable(o, branch); // trả bằng ví: tiền đã trừ từ ví nên không có nút xác nhận thanh toán; đối tác không thu tiền trong app
+  const viaWallet = prepaid(o) || !payable(o, branch); // trả bằng ví: tiền đã trừ từ ví nên không có nút xác nhận thanh toán; đối tác không thu tiền trong app
 
   const cancelled = o.status === 'cancelled';
   const steps = cancelled
@@ -353,7 +355,7 @@ function OrderDetail({ o, onBack, users, branch }) {
               <span className="grow" style={{ minWidth: 0 }}>
                 <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                   <b className="a-t">{qtyText(x.quantity || 1)} x {x.name}</b>
-                  <b className="a-t a-num">{fmt(x.price * (x.quantity || 1))}</b>
+                  <b className="a-t a-num">{x.gift ? 'Quà tặng' : fmt(x.price * (x.quantity || 1))}</b>
                 </span>
                 <span className="a-s" style={{ display: 'block' }}>{[x.caffeine && x.caffeine.replace('Size ', ''), x.temp, x.sweetness, (x.drink || kindOf(x.name)) === 'bac' && x.ice, x.extras].filter(Boolean).join(' / ').replace(/%/g, '')}</span>
               </span>
