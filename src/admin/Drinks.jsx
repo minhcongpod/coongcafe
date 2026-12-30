@@ -415,7 +415,7 @@ export const DrinkHome = forwardRef(function DrinkHome({ items, count, unread, o
                     : <h3>{it.m.name || d.name}</h3>}
                   {!d.tag && <div className="ico"><span className="circ"><Sym id="i-snow" size={16} /></span>{!d.noHot && <span className="circ"><Sym id="i-flame" size={16} /></span>}</div>}
                 </div>
-                <div className="pricebar"><i className="glint" /><b>{so ? ((typeof soldText === 'function' ? soldText(it.m) : soldText) || 'Hẹn gặp lại nha 😋') : fmt(it.m.price)}</b><span><Sym id="i-cardadd" size={28} /></span></div>
+                <div className="pricebar"><i className="glint" /><b>{so ? ((typeof soldText === 'function' ? soldText(it.m) : soldText) || 'Hẹn gặp lại 😋') : fmt(it.m.price)}</b><span><Sym id="i-cardadd" size={28} /></span></div>
                 {d.xmas && <img className="snowpile" src="/cacao-snow.svg" alt="" draggable="false" />}
                 {d.xmas && <div className="ribbon"><img src="/cacao-ribbon-v2.webp" alt="" draggable="false" /><span className="rtxt">SEASONAL</span></div>}
               </div>
