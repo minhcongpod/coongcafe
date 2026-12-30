@@ -330,7 +330,7 @@ const shrinkPopup = (file) => new Promise((res, rej) => {
 });
 
 // Quản lý quán > Popup (meta/shop.popup = { on, title, text, img, v }): hiện khi khách mở app.
-// v đổi mỗi khi sửa nội dung, nên khách đã chọn "Không hỏi lại lần sau" vẫn thấy popup mới.
+// v đổi mỗi khi sửa nội dung, nên khách đã chọn "Không hiện lại lần sau" vẫn thấy popup mới.
 function PopupPage({ shop, onBack }) {
   const { toast } = useUI();
   const p = shop.popup || {};
