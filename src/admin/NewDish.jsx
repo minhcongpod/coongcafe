@@ -7,6 +7,9 @@ import { GRADS, META, DrinkHome, DrinkDetail, drinkOf } from './Drinks.jsx';
 // Thêm món mới / sửa món tự thêm (theo Figma "Thêm món mới"): một trang, thẻ xem trước ở trên cùng.
 // Ảnh cốc và ảnh nền thu nhỏ ngay trên máy rồi lưu thẳng vào menu/{id} (data URL), không cần kho ảnh riêng.
 
+// con mắt của nút Xem trước (dùng chung với trang Popup)
+export const EyeIcon = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>;
+
 // lựa chọn có sẵn cho món: tên trên trang, các nút khách thấy ở trang chi tiết
 // Sữa tươi / Yến mạch chỉ còn cho món đã bật sẵn (Camcha); món mới tự tạo nhóm Loại sữa
 const OPTS = [['size', 'Size'], ['hot', 'Nóng/Lạnh'], ['sweet', 'Ngọt'], ['milk', 'Sữa tươi/Yến mạch']];
@@ -172,7 +175,7 @@ export default function NewDish({ dish, shop, onBack, branch }) {
     <>
       <Page
         className="s-pg nd-pg" onBack={onBack}
-        head={<><h1 className="nd-title">{edit ? 'Sửa món' : 'Thêm món'}</h1><button type="button" className="nd-eye" onClick={() => setPrev('home')} aria-label="Xem trước món"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg></button></>}
+        head={<><h1 className="nd-title">{edit ? 'Sửa món' : 'Thêm món'}</h1><button type="button" className="nd-eye" onClick={() => setPrev('home')} aria-label="Xem trước món"><EyeIcon /></button></>}
         footer={edit && !built && !branch
           ? <div className="nd-foot"><Btn kind="danger" onClick={remove}>Xoá món</Btn><Btn onClick={save} disabled={!!busy}>{busy === 'save' ? 'Đang lưu…' : 'Lưu lại'}</Btn></div>
           : <Btn onClick={save} disabled={!!busy}>{busy === 'save' ? (edit ? 'Đang lưu…' : 'Đang thêm…') : edit ? 'Lưu lại' : 'Thêm món'}</Btn>}

@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import NewDish from './NewDish.jsx';
+import { createPortal } from 'react-dom';
+import NewDish, { EyeIcon } from './NewDish.jsx';
+import { DrinkHome, drinkOf } from './Drinks.jsx';
 import { BranchInfoPage, ShopInfoPage, BranchTgPage, BranchBackup } from './BranchPay.jsx';
 import { saveMenuItem, saveShop, setBranchSoldOut, saveBranchHours, savePopupImg, loadPopupImg } from '../db';
 import { collection, getDocs, getDoc, doc, writeBatch, query, orderBy, limit } from 'firebase/firestore';
@@ -44,7 +46,7 @@ export default function SettingsTab({ menu, users, shop = {}, adminPhone, onLogo
   if (page === 'newCustomer') return <NewCustomer kp="s" users={users} onBack={() => setPage('customers')} onCreated={() => setPage('customers')} />;
   if (page && page.customer) return <EditCustomerForm kp="s" customer={page.customer} onBack={() => setPage('customers')} onSaved={() => setPage('customers')} onDeleted={() => setPage('customers')} canDelete={!branch} info={{ slug: branch ? branch.slug : undefined, wallet: !branch }} onOpenOrder={onTrack} />;
   if (!branch && page === 'promo') return <PromoPage shop={shop} onBack={shopBack} />;
-  if (!branch && page === 'popup') return <PopupPage shop={shop} onBack={shopBack} />;
+  if (!branch && page === 'popup') return <PopupPage shop={shop} menu={menu} onBack={shopBack} />;
   if (!branch && page === 'gift') return <GiftPage shop={shop} onBack={shopBack} />;
   if (page === 'theme') return <ThemePage shop={shop} onBack={shopBack} />;
   if (page === 'hours') return <Hours shop={shop} branch={branch} onBack={shopBack} />;
@@ -346,8 +348,9 @@ const shrinkPopup = (file) => new Promise((res, rej) => {
 // Quản lý quán > Popup (meta/shop.popup = { on, title, text, img, btn, v }; btn: chữ trên nút): hiện khi khách mở app.
 // v đổi mỗi khi sửa nội dung, nên khách đã chọn "Không hiện lại lần sau" vẫn thấy popup mới.
 const POPUP_BTN = 'Đặt hàng ngay'; // chữ mặc định, giống trong index.html
-function PopupPage({ shop, onBack }) {
+function PopupPage({ shop, menu, onBack }) {
   const { toast } = useUI();
+  const [prev, setPrev] = useState(false);
   const p = shop.popup || {};
   const [title, setTitle] = useState(p.title || '');
   const [text, setText] = useState(p.text || '');
@@ -378,8 +381,11 @@ function PopupPage({ shop, onBack }) {
       toast('Đã lưu', true); onBack();
     } catch (e) { toast(errText(e)); } finally { setBusy(false); }
   };
-  return (
-    <Page className="s-pg" title="Popup" onBack={onBack} footer={<Btn onClick={save} disabled={busy}>Lưu lại</Btn>}>
+  // xem trước nội dung đang soạn, chưa cần lưu
+  const preview = () => (title.trim() || text.trim() || src ? setPrev(true) : toast('Nhập nội dung popup trước nhé'));
+  const page = (
+    <Page className="s-pg" title="Popup" onBack={onBack} footer={<Btn onClick={save} disabled={busy}>Lưu lại</Btn>}
+      head={<button type="button" className="nd-eye" onClick={preview} aria-label="Xem trước popup"><EyeIcon /></button>}>
       <div className="b-card">
         <label className="b-line"><span>Tiêu đề</span>
           <input value={title} maxLength={60} placeholder="Nhập tiêu đề" aria-label="Tiêu đề popup" onChange={(e) => setTitle(e.target.value)} /></label>
@@ -401,6 +407,37 @@ function PopupPage({ shop, onBack }) {
       <label className="s-row"><span>Button</span>
         <input value={btn} maxLength={24} placeholder={POPUP_BTN} aria-label="Button popup" onChange={(e) => setBtn(e.target.value)} /></label>
     </Page>
+  );
+  return (
+    <>
+      {page}
+      {prev && document.querySelector('.a-stage') && createPortal(
+        <PopupPreview menu={menu} shop={shop} title={title.trim()} text={text.trim()} src={src} btn={btn.trim() || POPUP_BTN} onClose={() => setPrev(false)} />,
+        document.querySelector('.a-stage'))}
+    </>
+  );
+}
+
+// Popup như khách thấy, trên trang chủ của app khách. Bấm nút trong popup hoặc bấm ra ngoài để đóng.
+function PopupPreview({ menu, shop, title, text, src, btn, onClose }) {
+  const items = menu.filter((m) => m.active !== false).map(drinkOf);
+  return (
+    <div className="nd-prev pp-prev">
+      {items.length > 0 && <DrinkHome items={items} count={0} unread={0} onCart={() => {}} onBell={() => {}} onOpen={() => {}} startId={shop.startDrink || ''} />}
+      <div className="pp-dim" onClick={onClose}>
+        <div className="pp-box" role="dialog" aria-modal="true" aria-label="Xem trước popup" onClick={(e) => e.stopPropagation()}>
+          <div className="pp-body">
+            {src && <img src={src} alt="" draggable="false" />}
+            {title && <h3>{title}</h3>}
+            {text && <p>{text}</p>}
+          </div>
+          <div className="pp-foot">
+            <Btn onClick={onClose}>{btn}</Btn>
+            <label className="pp-skip"><input type="checkbox" />Không hiện lại lần sau</label>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
