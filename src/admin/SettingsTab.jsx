@@ -384,8 +384,8 @@ function PopupPage({ shop, onBack }) {
         <span>Nội dung</span>
         <textarea className="w-note" rows={6} style={{ overflowY: 'auto' }} value={text} maxLength={1000} placeholder="Nhập nội dung" aria-label="Nội dung popup" onChange={(e) => setText(e.target.value)} />
       </label>
-      <label className="s-row"><span>Chữ trên nút</span>
-        <input value={btn} maxLength={24} placeholder={POPUP_BTN} aria-label="Chữ trên nút popup" onChange={(e) => setBtn(e.target.value)} /></label>
+      <label className="s-row"><span>Button</span>
+        <input value={btn} maxLength={24} placeholder={POPUP_BTN} aria-label="Button popup" onChange={(e) => setBtn(e.target.value)} /></label>
     </Page>
   );
 }
