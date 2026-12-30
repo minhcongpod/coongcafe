@@ -166,6 +166,10 @@ await t('chủ chi nhánh không đọc ví khách', assertFails(getDoc(doc(brDb
 await t('chủ chi nhánh không đọc sao lưu', assertFails(getDocs(collection(brDb, 'backups'))));
 await t('chủ chi nhánh không ghi cấu hình quán', assertFails(setDoc(doc(brDb, 'meta/shop'), { soldOut: true }, { merge: true })));
 await t('chủ chi nhánh không ghi khuyến mãi (meta/shop.promo)', assertFails(setDoc(doc(brDb, 'meta/shop'), { promo: { on: true, link: 'https://x.vn' } }, { merge: true })));
+await t('chủ chi nhánh không ghi popup (meta/shop.popup)', assertFails(setDoc(doc(brDb, 'meta/shop'), { popup: { on: true, title: 'x' } }, { merge: true })));
+await t('chủ quán ghi popup', assertSucceeds(setDoc(doc(adminDb, 'meta/shop'), { popup: { on: true, title: 'Tết', text: 'a', img: '', v: '1' } }, { merge: true })));
+await t('khách đọc được popup', assertSucceeds(getDoc(doc(aDb, 'meta/shop'))));
+await t('khách không ghi popup', assertFails(setDoc(doc(aDb, 'meta/shop'), { popup: { on: false } }, { merge: true })));
 await t('chủ chi nhánh đọc menu (tất cả món)', assertSucceeds(getDocs(collection(brDb, 'menu'))));
 await t('chủ chi nhánh sửa giá món được cấp', assertSucceeds(updateDoc(doc(brDb, 'menu/camcha'), { price: 26000 })));
 await t('chủ chi nhánh bật/tắt món được cấp (Hết hàng)', assertSucceeds(updateDoc(doc(brDb, 'menu/camcha'), { active: false })));

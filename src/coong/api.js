@@ -9,7 +9,7 @@ import { fireworks } from './fireworks';
 import './tet';
 import {
   getUser, watchDevice, unlockDevice, lockDevice, watchMenu, watchOrders, watchShop,
-  createOrder, updateOrder, watchWallet, updateUserName, setPin, resetPinByName, branchesOfItems, hasShopItems, getBranch,
+  createOrder, updateOrder, watchWallet, updateUserName, setPin, resetPinByName, branchesOfItems, hasShopItems, getBranch, loadPopupImg,
 } from '../db';
 
 const nowIso = () => new Date().toISOString();
@@ -99,6 +99,8 @@ window.CoongAPI = {
 
   watchMenu: (cb, onError) => watchMenu(cb, onError),
   watchShop: (cb, onError) => watchShop(cb, onError),
+  /** Ảnh popup của quán (meta/shop.popup.img = 'img:mã') */
+  popupImg: (ref) => loadPopupImg(ref),
   watchOrders: (phone, cb, onError) => watchOrders(phone, false, cb, onError),
   /** Số dư ví tiền (null nếu quán chưa nạp cho khách này) */
   watchWallet: (phone, cb, onError) => watchWallet(phone, cb, onError),

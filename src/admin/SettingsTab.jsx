@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import NewDish from './NewDish.jsx';
 import { BranchInfoPage, ShopInfoPage, BranchTgPage, BranchBackup } from './BranchPay.jsx';
-import { saveMenuItem, saveShop, setBranchSoldOut, saveBranchHours } from '../db';
+import { saveMenuItem, saveShop, setBranchSoldOut, saveBranchHours, savePopupImg, loadPopupImg } from '../db';
 import { collection, getDocs, getDoc, doc, writeBatch, query, orderBy, limit } from 'firebase/firestore';
 import { db as fdb } from '../firebase';
 import { Icon, Sym, Page, Btn, Toggle, Field, Empty, fmt, XL_EXTRA, kindOfItem, cupOf, useUI, errText, BellBtn, THEMES, getTheme, setTheme, useKept } from './ui.jsx';
@@ -24,12 +24,20 @@ export default function SettingsTab({ menu, users, shop = {}, adminPhone, onLogo
   const shopBack = branch ? back : () => setPage('shop'); // quán: các mục trong Quản lý quán quay về trang đó
   const flipPromo = async (v) => { try { await saveShop({ promo: { ...(shop.promo || {}), on: v } }); } catch (e) { toast(errText(e)); } };
 
+  // popup chưa có gì để hiện thì mở trang soạn thay vì bật
+  const flipPopup = async (v) => {
+    const p = shop.popup || {};
+    if (v && !p.title && !p.text && !p.img) { toast('Nhập nội dung popup trước nhé'); return setPage('popup'); }
+    try { await saveShop({ popup: { ...p, on: v } }); } catch (e) { toast(errText(e)); }
+  };
+
   const mine = branch ? menu.filter((m) => m.branch === branch.slug) : menu;
   if (page === 'branches') return <Branches menu={menu} users={users} adminPhone={adminPhone} onBack={back} />;
   if (page === 'customers') return <CustomerPicker users={users} onBack={back} onAdd={() => setPage('newCustomer')} onPick={(c) => setPage({ customer: c })} onEdit={(c) => setPage({ customer: c })} onChat={!branch} info={{ slug: branch ? branch.slug : undefined, wallet: !branch }} />;
   if (page === 'newCustomer') return <NewCustomer kp="s" users={users} onBack={() => setPage('customers')} onCreated={() => setPage('customers')} />;
   if (page && page.customer) return <EditCustomerForm kp="s" customer={page.customer} onBack={() => setPage('customers')} onSaved={() => setPage('customers')} onDeleted={() => setPage('customers')} canDelete={!branch} info={{ slug: branch ? branch.slug : undefined, wallet: !branch }} onOpenOrder={onTrack} />;
   if (!branch && page === 'promo') return <PromoPage shop={shop} onBack={shopBack} />;
+  if (!branch && page === 'popup') return <PopupPage shop={shop} onBack={shopBack} />;
   if (page === 'theme') return <ThemePage shop={shop} onBack={shopBack} />;
   if (page === 'hours') return <Hours shop={shop} branch={branch} onBack={shopBack} />;
   if (branch && page === 'info') return <BranchInfoPage branch={branch} menu={menu} onBack={back} />;
@@ -63,6 +71,12 @@ export default function SettingsTab({ menu, users, shop = {}, adminPhone, onLogo
           <Sym id="i-s-promo" size={24} />
           <b>Khuyến mãi</b>
           <Toggle on={!!(shop.promo && shop.promo.on)} onChange={flipPromo} label="Bật khuyến mãi" />
+          <span className="s-chev"><Sym id="i-s-right" size={20} /></span>
+        </div>
+        <div className="s-item" role="button" tabIndex={0} aria-label="Popup" style={{ cursor: 'pointer' }} onClick={() => setPage('popup')} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) setPage('popup'); }}>
+          <Sym id="i-s-popup" size={24} />
+          <b>Popup</b>
+          <Toggle on={!!(shop.popup && shop.popup.on)} onChange={flipPopup} label="Bật popup" />
           <span className="s-chev"><Sym id="i-s-right" size={20} /></span>
         </div>
       </div>
@@ -288,6 +302,86 @@ function PromoPage({ shop, onBack }) {
         <label className="b-line"><span>Link</span>
           <input type="url" inputMode="url" placeholder="https://..." value={link} maxLength={500} aria-label="Link khuyến mãi" onChange={(e) => setLink(e.target.value)} /></label>
       </div>
+    </Page>
+  );
+}
+
+// Ảnh popup: giữ nguyên tỉ lệ, thu còn tối đa 1026px ngang (342px trên app khách, nét trên màn 3x).
+// iPhone không xuất được WebP nên dùng JPEG trên nền tối của popup; giảm chất lượng tới khi vừa một tài liệu Firestore (1MB).
+const shrinkPopup = (file) => new Promise((res, rej) => {
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(img.src);
+    const iw = img.naturalWidth || 1026, ih = img.naturalHeight || 1026;
+    for (let k = Math.min(1, 1026 / iw, 1600 / ih); k > 0.02; k *= 0.75) {
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(iw * k)); c.height = Math.max(1, Math.round(ih * k));
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+      const webp = c.toDataURL('image/webp', 0.5).startsWith('data:image/webp');
+      if (!webp) { g.globalCompositeOperation = 'destination-over'; g.fillStyle = '#1a1a1a'; g.fillRect(0, 0, c.width, c.height); }
+      for (const q of [0.85, 0.7, 0.55]) {
+        const url = c.toDataURL(webp ? 'image/webp' : 'image/jpeg', q);
+        if (url.length < 700000) return res(url);
+      }
+    }
+    rej(new Error('Ảnh quá nặng'));
+  };
+  img.onerror = () => { URL.revokeObjectURL(img.src); rej(new Error('Không đọc được ảnh')); };
+  img.src = URL.createObjectURL(file);
+});
+
+// Quản lý quán > Popup (meta/shop.popup = { on, title, text, img, v }): hiện khi khách mở app.
+// v đổi mỗi khi sửa nội dung, nên khách đã chọn "Không hỏi lại lần sau" vẫn thấy popup mới.
+function PopupPage({ shop, onBack }) {
+  const { toast } = useUI();
+  const p = shop.popup || {};
+  const [title, setTitle] = useState(p.title || '');
+  const [text, setText] = useState(p.text || '');
+  const [img, setImg] = useState(p.img || ''); // 'img:mã' đã lưu, hoặc data: vừa chọn
+  const [src, setSrc] = useState('');
+  const [busy, setBusy] = useState(false);
+  const file = useRef(null);
+  useEffect(() => {
+    if (!img.startsWith('img:')) { setSrc(img); return undefined; }
+    let live = true;
+    loadPopupImg(img).then((s) => live && setSrc(s)).catch(() => live && toast('Chưa tải được ảnh đã lưu'));
+    return () => { live = false; };
+  }, [img]);
+  const pick = async (e) => {
+    const f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try { setImg(await shrinkPopup(f)); } catch (err) { toast('Không đọc được ảnh, thử ảnh khác nhé'); }
+  };
+  const save = async () => {
+    const t = title.trim(), n = text.trim();
+    if (p.on && !t && !n && !img) return toast('Đang bật popup, nhập nội dung nhé');
+    setBusy(true);
+    try {
+      const i = img ? await savePopupImg(img) : '';
+      const same = p.v && t === (p.title || '') && n === (p.text || '') && i === (p.img || '');
+      await saveShop({ popup: { on: !!p.on, title: t, text: n, img: i, v: same ? p.v : Date.now().toString(36) } });
+      toast('Đã lưu', true); onBack();
+    } catch (e) { toast(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Page className="s-pg" title="Popup" onBack={onBack} footer={<Btn onClick={save} disabled={busy}>Lưu lại</Btn>}>
+      <div className="b-card">
+        <label className="b-line"><span>Tiêu đề</span>
+          <input value={title} maxLength={60} placeholder="Nhập tiêu đề" aria-label="Tiêu đề popup" onChange={(e) => setTitle(e.target.value)} /></label>
+        <hr />
+        <div className="b-qr">
+          <button type="button" className="b-qrbox" onClick={() => file.current.click()} aria-label="Tải ảnh popup">
+            {src ? <img src={src} alt="Ảnh popup" style={{ background: 'none' }} /> : <Sym id="i-s-plus" size={32} />}
+          </button>
+          <div className="b-qrt"><b>Hình ảnh</b>
+            <small className="b-hint">JPG, PNG, SVG • không bắt buộc</small>
+            {img && <button type="button" className="b-del" onClick={() => setImg('')}>Bỏ ảnh</button>}</div>
+          <input ref={file} type="file" accept="image/*,.svg" hidden onChange={pick} />
+        </div>
+      </div>
+      <label className="a-card w-notecard">
+        <span>Nội dung</span>
+        <textarea className="w-note" rows={6} style={{ overflowY: 'auto' }} value={text} maxLength={1000} placeholder="Nhập nội dung" aria-label="Nội dung popup" onChange={(e) => setText(e.target.value)} />
+      </label>
     </Page>
   );
 }

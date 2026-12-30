@@ -106,6 +106,10 @@ const stashImgs = async (look) => {
   return out;
 };
 
+// Ảnh popup (meta/shop.popup.img) cũng cất ở menuImg: đổi ảnh thì đổi mã, máy khách chỉ tải một lần
+export const savePopupImg = async (v) => (await stashImgs({ photo: v })).photo;
+export const loadPopupImg = (v) => (typeof v === 'string' && v.startsWith(IMG) ? loadImg(v) : Promise.resolve(''));
+
 // Món mới nhất đã tải (để gắn đối tác vào đơn lúc đặt)
 let menuCache = [];
 export const watchMenu = (cb, onError) => {

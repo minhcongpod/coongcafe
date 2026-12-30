@@ -387,6 +387,21 @@ html:not([data-theme=tet]) .sde,.sde:empty,html[data-theme=tet] .sde:not(:empty)
 .dbox p{white-space:pre-line;margin-top:8px;font-size:16px;color:rgba(255,255,255,.5);font-weight:500;line-height:1.45}
 .dbtns{display:flex;gap:8px;margin-top:22px}
 .dbtns .btn{height:52px;font-size:16px}
+/* popup của quán: phần giữa cuộn được, hàng chọn và nút OK luôn nằm dưới cùng */
+#pop{visibility:hidden}
+#pop .stage{display:flex;align-items:center;justify-content:center;pointer-events:none}
+.pop-box{width:342px;max-height:calc(100% - 48px);box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;background:#1a1a1a;border-radius:32px;pointer-events:auto;text-align:center;line-height:normal}
+.pop-body{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.pop-body::-webkit-scrollbar{display:none}
+.pop-body img{display:block;width:100%;max-height:400px;object-fit:contain}
+.pop-body h3{margin:0;padding:24px 24px 0;font-size:24px;font-weight:700;overflow-wrap:anywhere}
+.pop-body p{margin:0;padding:8px 24px 0;font-size:16px;font-weight:500;line-height:1.45;color:rgba(255,255,255,.7);white-space:pre-line;overflow-wrap:anywhere}
+.pop-body [hidden]{display:none}
+.pop-foot{flex:none;padding:12px 24px 24px}
+.pop-skip{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;height:44px;margin-bottom:8px;font-size:16px;font-weight:500;cursor:pointer}
+.pop-skip input{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin:0;border-radius:7px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.5);cursor:pointer}
+.pop-skip input:checked{box-shadow:none;background:var(--yellow) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 11.500 3.500 3.500L16 7.500'/%3E%3C/svg%3E") center/100%}
+.pop-skip input:focus-visible{outline:2px solid var(--yellow);outline-offset:3px}
 
 /* ---------- Home ---------- */
 #home{background:#000}
@@ -975,6 +990,14 @@ html:not([data-theme=xmas]):not([data-theme=tet]) #detail .bgphoto{animation:non
 <div id="dlg" class="screen" role="dialog" aria-modal="true">
   <div class="dback"></div>
   <div class="stage"><div class="abs dbox"><h3></h3><p></p><div class="dbtns"><button class="btn ghost"></button><button class="btn"></button></div></div></div>
+</div>
+
+<div id="pop" class="screen" role="dialog" aria-modal="true" aria-label="Thông báo của quán">
+  <div class="dback"></div>
+  <div class="stage"><div class="pop-box">
+    <div class="pop-body"><img alt="" draggable="false" hidden><h3 hidden></h3><p hidden></p></div>
+    <div class="pop-foot"><label class="pop-skip"><input type="checkbox">Không hỏi lại lần sau</label><button class="btn">OK</button></div>
+  </div></div>
 </div>
 
 <div id="splash" class="screen" aria-label="Coong">
@@ -2201,6 +2224,38 @@ function ask({title, text, ok, cancel = 'Thôi', danger}){
   });
 }
 
+/* popup của quán (meta/shop.popup = { on, title, text, img, v }): mỗi lần mở app hiện một lần, khi khách đang ở màn chính.
+   Chọn "Không hỏi lại lần sau" thì máy nhớ mã v; chủ quán sửa nội dung thì v đổi nên popup mới vẫn hiện */
+const popEl = $('#pop'), POP_KEY = 'coong-popup';
+let popDone = false, popT = 0;
+const popData = () => { const p = session && shop && shop.popup; return p && p.on && (p.title || p.text || p.img) && store.get(POP_KEY) !== String(p.v) ? p : null; };
+const popIdle = () => !busy && !route && !deepOrder && document.visibilityState === 'visible' && $('#splash').style.visibility === 'hidden'
+  && !$('.page.open') && detail.style.visibility !== 'visible' && cartEl.style.visibility !== 'visible' && dlg.style.visibility !== 'visible' && !$$('.psheet').some(x => x.style.visibility === 'visible')
+  && !(document.activeElement && document.activeElement.matches('input,textarea'));
+function renderPopup(ms = 1500){ clearTimeout(popT); if (!popDone && popData()) popT = setTimeout(tryPopup, ms); }
+async function tryPopup(){
+  const p = popData(); if (popDone || !p) return;
+  if (!popIdle()) return renderPopup(600);
+  /* tải ảnh xong mới mở để khung không giật; ảnh lỗi hoặc quá 8 giây thì hiện phần chữ */
+  const im = $('img', popEl); let pic = false;
+  if (p.img) {
+    const src = await Promise.race([api().then(a => a.popupImg(p.img)).catch(() => ''), wait(8000)]);
+    if (src && src.startsWith('data:image/')) { im.src = src; pic = !!await Promise.race([im.decode().then(() => true, () => false), wait(3000)]); }
+  }
+  const q = popData(); if (popDone || !q) return;
+  if (q.v !== p.v || !popIdle()) return renderPopup(600);
+  if (!pic && !p.title && !p.text) return;
+  popDone = true; im.hidden = !pic;
+  [['h3', p.title], ['p', p.text]].forEach(([s, t]) => { const el = $(s, popEl); el.textContent = t || ''; el.hidden = !t; });
+  const skip = $('.pop-skip input', popEl), ok = $('.pop-foot .btn', popEl); skip.checked = false;
+  popEl.style.zIndex = ++Z; popEl.style.visibility = 'visible'; $('.pop-body', popEl).scrollTop = 0; ok.focus({preventScroll:true});
+  $('.dback', popEl).animate([{opacity:0},{opacity:1}], {duration:T(240)});
+  $('.pop-box', popEl).animate([{opacity:0, transform:'scale(.9)'},{opacity:1, transform:'none'}], {duration:T(440), easing:'cubic-bezier(.34,1.45,.64,1)'});
+  ok.onclick = () => { ok.onclick = null; if (skip.checked) store.set(POP_KEY, String(p.v)); ok.blur();
+    const a = popEl.animate([{opacity:1},{opacity:0}], {duration:T(200), fill:'forwards'});
+    a.finished.then(() => { popEl.style.visibility = ''; a.cancel(); }); };
+}
+
 /* ---------- orders ---------- */
 const PAY = {cash:'Tiền mặt', bank:'Chuyển khoản', debt:'Ghi nợ', wallet:'Ví tiền'};
 const ST = {wait:'Chờ xác nhận', brew:'Đang chế', done:'Hoàn thành', cancel:'Hủy'};
@@ -2952,11 +3007,11 @@ function startSession(s){
     stopMenu = a.watchMenu(applyMenu, () => {});
     if (stopWallet) stopWallet(); stopWallet = a.watchWallet(s.phone, b => { walletBal = b; renderWallet(); }, () => {});
     /* theme do admin chọn (meta/shop.theme) áp dụng cho mọi app khách */
-    if (stopShop) stopShop(); stopShop = a.watchShop(s2 => { shop = s2 || {}; renderPromo(); applyStartDrink(); if (shop.theme && shop.theme !== document.documentElement.dataset.theme) setTheme(shop.theme); applyMenu(lastMenu); }, () => {});
+    if (stopShop) stopShop(); stopShop = a.watchShop(s2 => { shop = s2 || {}; renderPromo(); renderPopup(); applyStartDrink(); if (shop.theme && shop.theme !== document.documentElement.dataset.theme) setTheme(shop.theme); applyMenu(lastMenu); }, () => {});
   });
 }
 function endSession(){
-  if (stopOrders) stopOrders(); if (stopMenu) stopMenu(); if (stopShop) stopShop(); if (stopWallet) stopWallet(); stopOrders = stopMenu = stopShop = stopWallet = null; shop = {}; renderPromo(); walletBal = null; renderWallet();
+  if (stopOrders) stopOrders(); if (stopMenu) stopMenu(); if (stopShop) stopShop(); if (stopWallet) stopWallet(); stopOrders = stopMenu = stopShop = stopWallet = null; shop = {}; renderPromo(); clearTimeout(popT); walletBal = null; renderWallet();
   session = null; orders = []; notifs = []; renderHistory(); renderNotifs();
 }
 /* home entrance: everything arrives one after another (greeting, buttons, the three cups rising with a soft bounce, then the reorder card, dots and tab bar) */
@@ -3069,7 +3124,7 @@ renderHistory(); renderNotifs();
 /* an app added to the home screen keeps running its old copy: look for a newer build whenever it comes back to the foreground (and every few minutes), then reload when nothing is in progress */
 const BUILD = $('meta[name=build]').content;
 let updateSeen = false;
-const appIdle = () => !cartItems.length && !document.querySelector('.page.open') && detail.style.visibility !== 'visible' && dlg.style.visibility !== 'visible';
+const appIdle = () => !cartItems.length && !document.querySelector('.page.open') && detail.style.visibility !== 'visible' && dlg.style.visibility !== 'visible' && popEl.style.visibility !== 'visible';
 async function checkUpdate(){
   if (BUILD.startsWith('__') || !navigator.onLine) return;
   try {
