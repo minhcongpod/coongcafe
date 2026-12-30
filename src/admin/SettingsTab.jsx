@@ -329,13 +329,15 @@ const shrinkPopup = (file) => new Promise((res, rej) => {
   img.src = URL.createObjectURL(file);
 });
 
-// Quản lý quán > Popup (meta/shop.popup = { on, title, text, img, v }): hiện khi khách mở app.
+// Quản lý quán > Popup (meta/shop.popup = { on, title, text, img, btn, v }; btn: chữ trên nút): hiện khi khách mở app.
 // v đổi mỗi khi sửa nội dung, nên khách đã chọn "Không hiện lại lần sau" vẫn thấy popup mới.
+const POPUP_BTN = 'Đặt hàng ngay'; // chữ mặc định, giống trong index.html
 function PopupPage({ shop, onBack }) {
   const { toast } = useUI();
   const p = shop.popup || {};
   const [title, setTitle] = useState(p.title || '');
   const [text, setText] = useState(p.text || '');
+  const [btn, setBtn] = useState(p.btn || POPUP_BTN);
   const [img, setImg] = useState(p.img || ''); // 'img:mã' đã lưu, hoặc data: vừa chọn
   const [src, setSrc] = useState('');
   const [busy, setBusy] = useState(false);
@@ -352,13 +354,13 @@ function PopupPage({ shop, onBack }) {
     try { setImg(await shrinkPopup(f)); } catch (err) { toast('Không đọc được ảnh, thử ảnh khác nhé'); }
   };
   const save = async () => {
-    const t = title.trim(), n = text.trim();
+    const t = title.trim(), n = text.trim(), b = btn.trim() || POPUP_BTN;
     if (p.on && !t && !n && !img) return toast('Đang bật popup, nhập nội dung nhé');
     setBusy(true);
     try {
       const i = img ? await savePopupImg(img) : '';
-      const same = p.v && t === (p.title || '') && n === (p.text || '') && i === (p.img || '');
-      await saveShop({ popup: { on: !!p.on, title: t, text: n, img: i, v: same ? p.v : Date.now().toString(36) } });
+      const same = p.v && t === (p.title || '') && n === (p.text || '') && i === (p.img || '') && b === (p.btn || POPUP_BTN);
+      await saveShop({ popup: { on: !!p.on, title: t, text: n, img: i, btn: b, v: same ? p.v : Date.now().toString(36) } });
       toast('Đã lưu', true); onBack();
     } catch (e) { toast(errText(e)); } finally { setBusy(false); }
   };
@@ -382,6 +384,8 @@ function PopupPage({ shop, onBack }) {
         <span>Nội dung</span>
         <textarea className="w-note" rows={6} style={{ overflowY: 'auto' }} value={text} maxLength={1000} placeholder="Nhập nội dung" aria-label="Nội dung popup" onChange={(e) => setText(e.target.value)} />
       </label>
+      <label className="s-row"><span>Chữ trên nút</span>
+        <input value={btn} maxLength={24} placeholder={POPUP_BTN} aria-label="Chữ trên nút popup" onChange={(e) => setBtn(e.target.value)} /></label>
     </Page>
   );
 }
