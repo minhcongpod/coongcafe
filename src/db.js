@@ -9,8 +9,8 @@ import { db } from './firebase';
 // pins/{phone}        { pin }                      không đọc được từ app, chỉ quy tắc so sánh
 // devices/{uid}       { phone, pin, createdAt }    thiết bị đã mở khóa bằng PIN
 // meta/shop           { soldOut, soldText, openAt, closeAt, days, theme } quán tạm ngưng nhận đơn / giờ mở cửa 'HH:MM'
-// meta/shop.gift      { on, day, at }              tặng mỗi khách 1 cốc của quán trong ngày day ('YYYY-MM-DD', giờ VN); at = 0h ngày đó (ms)
-// gifts/{phone}       { day, order }               lần dùng cốc tặng gần nhất; quy tắc chặn dùng hai lần trong một ngày
+// meta/shop.gift      { on, day }                  đang bật thì tặng mỗi khách 1 cốc của quán; day = ngày bật ('YYYY-MM-DD', giờ VN), mã của đợt tặng
+// gifts/{phone}       { day, order }               lần dùng cốc tặng gần nhất; quy tắc chặn dùng hai lần trong một đợt
 // menu/{id}           { name, price, cost, image, active, look? }   look.cup / look.photo = 'img:mã' trỏ tới menuImg
 // menuImg/{mã}        { data }                    ảnh món dạng data: URL; mã = SHA-256 của ảnh, không bao giờ sửa
 // orders/{id}         { no, customerPhone, customerName, items, note, totalAmount, status, paid, createdAt }

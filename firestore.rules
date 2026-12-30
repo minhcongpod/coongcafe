@@ -244,17 +244,16 @@ service cloud.firestore {
             : request.resource.data.no == 1234));
     }
 
-    // Tặng 1 cốc (meta/shop.gift = { on, day, at }): đơn có trường gift phải ghi gifts/{sđt} trỏ tới chính nó trong cùng lần ghi;
-    // việc "đúng ngày, mỗi số một lần" kiểm ở gifts bên dưới
+    // Tặng 1 cốc (meta/shop.gift = { on, day }): đơn có trường gift phải ghi gifts/{sđt} trỏ tới chính nó trong cùng lần ghi;
+    // việc "đang bật, mỗi số một lần mỗi đợt" kiểm ở gifts bên dưới
     function giftOk(id) {
       return !('gift' in request.resource.data)
         || (getAfter(/databases/$(database)/documents/gifts/$(myPhone())).data.order == id
           && getAfter(/databases/$(database)/documents/gifts/$(myPhone())).data.day == request.resource.data.gift);
     }
-    function giftToday(day) {
+    function giftLive(day) {
       let g = get(/databases/$(database)/documents/meta/shop).data.gift;
-      return g.on == true && g.day == day
-        && request.time.toMillis() >= g.at && request.time.toMillis() < g.at + 86400000;
+      return g.on == true && g.day == day;
     }
     // đơn đã dùng cốc tặng mà bị huỷ (hoặc quán đã xoá) thì được dùng lại
     function giftBack(id) {
@@ -266,7 +265,7 @@ service cloud.firestore {
       allow create, update: if isOwner(phone)
         && request.resource.data.keys().hasOnly(['day', 'order'])
         && request.resource.data.order is string
-        && giftToday(request.resource.data.day)
+        && giftLive(request.resource.data.day)
         && !exists(/databases/$(database)/documents/orders/$(request.resource.data.order))
         && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.order)).data.customerPhone == phone
         && getAfter(/databases/$(database)/documents/orders/$(request.resource.data.order)).data.gift == request.resource.data.day

@@ -174,16 +174,12 @@ await t('khách không ghi popup', assertFails(setDoc(doc(aDb, 'meta/shop'), { p
 const gOrder = (phone, extra) => ({ customerPhone: phone, items: [], totalAmount: 0, status: 'pending', paid: true, payMethod: 'gift', gift: 'D1', ...extra });
 const giftBatch = (db, phone, id, extra, claim = { day: 'D1', order: id }) => { const b = writeBatch(db); b.set(doc(db, 'orders', id), gOrder(phone, extra)); if (claim) b.set(doc(db, 'gifts', phone), claim); return b.commit(); };
 const setGift = (g) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'meta/shop'), { gift: g }, { merge: true }));
-const H = 3600e3;
 await t('chưa cài tặng cốc: không dùng được', assertFails(giftBatch(aDb, A, 'g0')));
-await setGift({ on: true, day: 'D1', at: Date.now() + H });
-await t('tặng cốc: chưa tới ngày thì chặn', assertFails(giftBatch(aDb, A, 'g0')));
-await setGift({ on: true, day: 'D1', at: Date.now() - 25 * H });
-await t('tặng cốc: qua ngày thì chặn', assertFails(giftBatch(aDb, A, 'g0')));
-await setGift({ on: false, day: 'D1', at: Date.now() - H });
+await setGift({ on: false, day: 'D1' });
 await t('tặng cốc: đang tắt thì chặn', assertFails(giftBatch(aDb, A, 'g0')));
-await setGift({ on: true, day: 'D1', at: Date.now() - H });
-await t('khách không tự bật tặng cốc', assertFails(setDoc(doc(aDb, 'meta/shop'), { gift: { on: true, day: 'D1', at: 0 } }, { merge: true })));
+await setGift({ on: true, day: 'D1' });
+await t('mã đợt không khớp đợt đang bật thì chặn', assertFails(giftBatch(aDb, A, 'g0', { gift: 'D0' }, { day: 'D0', order: 'g0' })));
+await t('khách không tự bật tặng cốc', assertFails(setDoc(doc(aDb, 'meta/shop'), { gift: { on: true, day: 'D1' } }, { merge: true })));
 await t('đơn tặng phải ghi kèm gifts', assertFails(giftBatch(aDb, A, 'g0', {}, null)));
 await t('đơn 0đ đã trả mà không có cờ tặng bị chặn', assertFails(setDoc(doc(aDb, 'orders/g0'), { customerPhone: A, items: [], totalAmount: 0, status: 'pending', paid: true, payMethod: 'gift' })));
 await t('đơn "quà tặng" có tiền mà ghi đã trả bị chặn', assertFails(giftBatch(aDb, A, 'g0', { totalAmount: 35000 })));
@@ -197,7 +193,7 @@ await t('khách khác vẫn dùng được, kèm món trả tiền mặt', asser
 await t('khách huỷ đơn tặng 0đ', assertSucceeds(updateDoc(doc(aDb, 'orders/g1'), { status: 'cancelled' })));
 await t('huỷ rồi thì dùng lại được', assertSucceeds(giftBatch(aDb, A, 'g4')));
 await t('dùng lại xong thì hết', assertFails(giftBatch(aDb, A, 'g5')));
-await setGift({ on: true, day: 'D2', at: Date.now() - H });
+await setGift({ on: true, day: 'D2' });
 { // ngày khác, trả phần còn lại bằng ví, có số đơn: nhiều phép đọc nhất
   await env.withSecurityRulesDisabled(async (c) => { await setDoc(doc(c.firestore(), 'wallets', A), { balance: 50000 }); await setDoc(doc(c.firestore(), 'counters/orders'), { n: 5000 }); });
   const b = writeBatch(aDb);

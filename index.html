@@ -1978,11 +1978,11 @@ function addToCart(id, q, u, o = O0){
   cart = cartItems.reduce((n, x) => n + x.qty, 0);
   renderCart();
 }
-/* tặng 1 cốc (meta/shop.gift = { on, day:'2026-12-31', at: 0h ngày đó, ms }): trong ngày đó mỗi khách được 1 cốc của quán giá 0đ.
+/* tặng 1 cốc (meta/shop.gift = { on, day }): đang bật thì mỗi khách được 1 cốc của quán giá 0đ; day = ngày bật, là mã của đợt tặng.
    Đã dùng hay chưa thì xem đơn của khách (đơn huỷ được dùng lại); máy chủ chặn lần hai bằng gifts/{sđt}. Món của đối tác không tặng. */
 let ordersReady = false, giftNo = '', giftSig = '';
 const giftOn = () => { const g = shop && shop.gift; if (!g || !g.on || !session || !ordersReady || giftNo === g.day) return false;
-  const t = Date.now(); return t >= g.at && t < g.at + 864e5 && !orders.some(o => o.gift === g.day && o.status !== 'cancel'); };
+  return !orders.some(o => o.gift === g.day && o.status !== 'cancel'); };
 /* dòng trong giỏ được tặng 1 cốc: cốc đắt nhất của quán */
 const giftLine = () => giftOn() ? cartItems.filter(x => !ownerOf(x)).reduce((m, x) => !m || x.unit > m.unit ? x : m, null) : null;
 /* cốc tiếp theo của món này có được tặng không (trong giỏ chưa có cốc nào của quán) */
