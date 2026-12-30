@@ -90,7 +90,7 @@ export default function SettingsTab({ menu, users, shop = {}, adminPhone, onLogo
         </div>
         <div className="s-item">
           <Sym id="i-s-cup" size={20} />
-          <b>Tặng 1 cốc<small className="a-s" style={{ display: 'block' }}>Mỗi khách 1 cốc giá 0đ</small></b>
+          <b>Tặng 1 cốc</b>
           <Toggle on={!!gift.on} onChange={flipGift} label="Bật tặng 1 cốc" />
           <span className="s-chev" style={{ visibility: 'hidden' }}><Sym id="i-s-right" size={20} /></span>
         </div>
