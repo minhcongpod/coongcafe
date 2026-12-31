@@ -162,13 +162,14 @@ export const DrinkHome = forwardRef(function DrinkHome({ items, count, unread, o
   musicRef.current = music;
   /* nhạc nền theo theme [file, âm lượng, số ms to dần lúc bắt đầu], như app khách: chỉ phát được sau lần chạm đầu tiên, tạm dừng khi rời tab */
   useEffect(() => {
-    const SONGS = { xmas: ['/xmas.mp3', 0.175, 0], tet: ['/tet.m4a', 0.35, 500] };
+    const SONGS = { xmas: ['/xmas.mp3', 0.0875, 0], tet: ['/tet.m4a', 0.175, 500] };
+    const IOS_VOL = 0.5;   /* iPhone không nghe theo âm lượng trong bảng: mức chung cho mọi bài ở đó, 1 là to nhất */
     const a = new Audio(); a.loop = true; a.preload = 'none';
     let cur = '';
     const themed = () => { const t = document.documentElement.dataset.theme, s = SONGS[t]; if (s && cur !== t) { cur = t; a.src = s[0]; a.volume = s[1]; } return !!s; };
     /* phát một bài: bài có ghi ms thì to dần trong chừng đó rồi mới tới âm lượng đã đặt.
-       iPhone khoá volume của thẻ audio (đặt xong tự về 1), nên ở đó cho tiếng đi qua một GainNode rồi tăng dần ở đấy; bộ này chỉ mở được trong một lần chạm (tap).
-       Mở không được thì vẫn phát bình thường, chỉ là không to dần. */
+       iPhone khoá volume của thẻ audio (đặt xong tự về 1), nên ở đó cho tiếng đi qua một GainNode rồi chỉnh to nhỏ ở đấy; bộ này chỉ mở được trong một lần chạm (tap).
+       Mở không được thì vẫn phát, nhưng to hết cỡ và không to dần. */
     const probe = new Audio(); probe.volume = .5;   /* iPhone trả lại 1 sau một nhịp, nên đọc lúc phát chứ không đọc ngay */
     let run = 0, live = false, ctx = null, gain = null;
     const ramp = (id, set, to, ms) => {
@@ -183,8 +184,8 @@ export const DrinkHome = forwardRef(function DrinkHome({ items, count, unread, o
       const setG = v => { gain.gain.value = v; };
       let ready = null;
       if (!locked) a.volume = ms ? .01 : vol;
-      else if (gain) { setG(ms ? 0 : 1); ctx.resume().catch(() => {}); }
-      else if (ms && tap && window.AudioContext) {
+      else if (gain) { setG(ms ? 0 : IOS_VOL); ctx.resume().catch(() => {}); }
+      else if (tap && window.AudioContext) {
         a.muted = true;   /* im trong lúc nối, để không lọt tiếng to ra trước */
         if (!ctx) ctx = new AudioContext();
         ready = Promise.race([ctx.resume().catch(() => {}), new Promise(r => setTimeout(r, 400))]);
@@ -193,11 +194,11 @@ export const DrinkHome = forwardRef(function DrinkHome({ items, count, unread, o
         if (id !== run) return; live = true;
         if (ready && !gain && ctx.state === 'running') {
           if (navigator.audioSession) navigator.audioSession.type = 'playback';   /* vẫn nghe được khi máy gạt im lặng, như thẻ audio thường */
-          gain = ctx.createGain(); setG(0); ctx.createMediaElementSource(a).connect(gain).connect(ctx.destination);
+          gain = ctx.createGain(); setG(ms ? 0 : IOS_VOL); ctx.createMediaElementSource(a).connect(gain).connect(ctx.destination);
         }
         a.muted = false;
         if (!ms) return;
-        if (!locked) ramp(id, v => { a.volume = v; }, vol, ms); else if (gain) ramp(id, setG, 1, ms);
+        if (!locked) ramp(id, v => { a.volume = v; }, vol, ms); else if (gain) ramp(id, setG, IOS_VOL, ms);
       }).catch(() => { if (id === run) a.muted = false; });
     };
     const stop = () => { run++; live = false; a.pause(); };
