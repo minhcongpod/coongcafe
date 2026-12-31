@@ -69,9 +69,13 @@ export const tgGetPending = (phone) => {
 // Mỗi tin có dòng "Xem ngay" gắn link vào app (chủ quán: /admin, khách: trang chủ)
 export const APP_URL = 'https://coongcafe.web.app';
 const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const send = async (token, chat, text, link, label = 'Xem chi tiết') => {
-  const body = esc(text) + (link ? `\n<a href="${link}">${esc(label)}</a>` : '');
-  const r = await call(token, 'sendMessage', { chat_id: chat, text: body, parse_mode: 'HTML', disable_web_page_preview: true });
+// button = true: link là nút thật nằm dưới tin nhắn thay cho dòng chữ gắn link
+const send = async (token, chat, text, link, label = 'Xem chi tiết', button = false) => {
+  const body = esc(text) + (link && !button ? `\n<a href="${link}">${esc(label)}</a>` : '');
+  const r = await call(token, 'sendMessage', {
+    chat_id: chat, text: body, parse_mode: 'HTML', disable_web_page_preview: true,
+    ...(link && button ? { reply_markup: { inline_keyboard: [[{ text: label, url: link }]] } } : {}),
+  });
   if (!r || !r.ok) console.warn('telegram: gửi lỗi', r && r.description);
   return r;
 };
@@ -108,7 +112,7 @@ export const tgBroadcast = async (text) => {
   const chats = (await getDocs(collection(db, 'tg'))).docs.map((d) => d.data().chatId).filter(Boolean);
   let sent = 0;
   for (const chat of chats) {
-    const r = await send(c.token, chat, text, APP_URL, 'Đặt hàng');
+    const r = await send(c.token, chat, text, APP_URL, 'Nhận quà ngay', true);
     if (r && r.ok) sent++;
     await new Promise((res) => setTimeout(res, 60));
   }
