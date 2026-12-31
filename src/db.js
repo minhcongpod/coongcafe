@@ -247,13 +247,29 @@ const nextOrder = (order0) => runTransaction(db, async (tx) => {
   tx.set(ref, { ...order, no, createdAt: nowIso() });
   return { id: ref.id, no };
 });
-// Hai máy đặt cùng lúc: máy chậm hơn bị quy tắc từ chối vì số đã bị lấy, nên thử lại với số mới
+// Cốc tặng của số này đã dùng thật, hoặc quán đã tắt / sang đợt khác? Không đọc được thì coi như chưa dùng
+const giftGone = async (phone, day) => {
+  const read = (...p) => getDoc(doc(db, ...p)).then((s) => (s.exists() ? s.data() : null));
+  try {
+    const g = ((await read('meta', 'shop')) || {}).gift;
+    if (!g || !g.on || g.day !== day) return true;
+    const used = await read('gifts', phone);
+    if (!used || used.day !== day) return false;
+    const o = await read('orders', used.order);
+    return !!o && o.status !== 'cancelled';
+  } catch (e) { return false; }
+};
+// Nhiều máy đặt cùng lúc: máy chậm hơn bị từ chối vì số đơn đã bị lấy, nên nghỉ một nhịp ngẫu nhiên rồi thử lại với số mới.
+// Chỉ báo "cốc tặng đã dùng" khi kiểm tra thấy đúng vậy, không đoán từ việc bị từ chối (trước đây lúc đông khách mới bị báo nhầm).
+const ORDER_TRIES = 14;
 export const createOrder = async (order) => {
   for (let i = 0; ; i++) {
     try { return await nextOrder(order); }
     catch (e) {
-      if (e.code !== 'permission-denied') throw e;
-      if (i >= 4) { if (order.gift) e = Object.assign(new Error('Cốc tặng đã dùng hoặc hết hạn'), { code: 'gift/used' }); throw e; }
+      if (!['permission-denied', 'aborted', 'failed-precondition'].includes(e.code)) throw e;
+      if (order.gift && await giftGone(order.customerPhone, order.gift)) throw Object.assign(new Error('Cốc tặng đã dùng hoặc hết hạn'), { code: 'gift/used' });
+      if (i >= ORDER_TRIES - 1) throw e;
+      await new Promise((r) => setTimeout(r, 100 + Math.random() * Math.min(2400, 300 * (i + 1))));
     }
   }
 };
